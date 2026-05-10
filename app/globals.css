@@ -1,26 +1,260 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ */
+/* Design tokens — Light (default)                                     */
+/* ------------------------------------------------------------------ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f5f4f1;
+  --bg-surface: #ffffff;
+  --bg-card: #efeeeb;
+
+  --line: rgba(0, 0, 0, 0.07);
+  --line-strong: rgba(0, 0, 0, 0.14);
+
+  --fg: #2a2a2a;
+  --heading: #0d0d0e;
+  --muted: #6b6b75;
+
+  --accent: #4a7a65;
+  --accent-hover: #3d6b57;
+  --accent-subtle: rgba(74, 122, 101, 0.08);
+  --accent-border: rgba(74, 122, 101, 0.2);
+
+  --accent-on: #ffffff;
 }
 
+/* ------------------------------------------------------------------ */
+/* Design tokens — Dark                                                */
+/* ------------------------------------------------------------------ */
+.dark {
+  --bg: #0e1111;
+  --bg-surface: #131717;
+  --bg-card: #171c1c;
+
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  --fg: #d6d3d1;
+  --heading: #eeecea;
+  --muted: #6b6b75;
+
+  --accent: #7c9b8a;
+  --accent-hover: #8db39e;
+  --accent-subtle: rgba(124, 155, 138, 0.08);
+  --accent-border: rgba(124, 155, 138, 0.2);
+
+  --accent-on: #0e1111;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tailwind theme bindings                                             */
+/* ------------------------------------------------------------------ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--bg-surface);
+  --color-card: var(--bg-card);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-fg: var(--fg);
+  --color-heading: var(--heading);
+  --color-muted: var(--muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-accent-border: var(--accent-border);
+  --color-accent-on: var(--accent-on);
+
+  --font-heading: var(--font-space-grotesk), sans-serif;
+  --font-body: var(--font-dm-sans), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-dm-sans), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* ------------------------------------------------------------------ */
+/* Hero atmosphere — three layered light fields                        */
+/* Layer 1: drifting sage spotlight (animated)                         */
+/* Layer 2: static vertical light columns                              */
+/* Layer 3: centered ambient sage glow                                 */
+/* ------------------------------------------------------------------ */
+
+@property --spotlight-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 35%;
+}
+
+@property --spotlight-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 25%;
+}
+
+@keyframes spotlight-drift {
+  0% {
+    --spotlight-x: 35%;
+    --spotlight-y: 25%;
+  }
+  25% {
+    --spotlight-x: 60%;
+    --spotlight-y: 35%;
+  }
+  50% {
+    --spotlight-x: 55%;
+    --spotlight-y: 20%;
+  }
+  75% {
+    --spotlight-x: 40%;
+    --spotlight-y: 38%;
+  }
+  100% {
+    --spotlight-x: 35%;
+    --spotlight-y: 25%;
   }
 }
 
+/* Light mode (default in :root) — opacities reduced by 40%.
+   Columns use --heading (near-black in light) so they read as
+   architectural shadow rather than invisible white-on-white. */
+.hero-glow {
+  background:
+    radial-gradient(
+      ellipse 600px 400px at var(--spotlight-x) var(--spotlight-y),
+      color-mix(in oklab, var(--accent) 2.4%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      to right,
+      transparent 0%,
+      color-mix(in oklab, var(--heading) 0.72%, transparent) 20%,
+      transparent 40%,
+      transparent 60%,
+      color-mix(in oklab, var(--heading) 0.72%, transparent) 80%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 800px 600px at 50% 30%,
+      color-mix(in oklab, var(--accent) 3%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+  animation: spotlight-drift 40s ease-in-out infinite;
+}
+
+/* Dark mode — full spec opacities. Columns use --heading
+   (near-white) so they read as soft light beams. */
+.dark .hero-glow {
+  background:
+    radial-gradient(
+      ellipse 600px 400px at var(--spotlight-x) var(--spotlight-y),
+      color-mix(in oklab, var(--accent) 4%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      to right,
+      transparent 0%,
+      color-mix(in oklab, var(--heading) 1.2%, transparent) 20%,
+      transparent 40%,
+      transparent 60%,
+      color-mix(in oklab, var(--heading) 1.2%, transparent) 80%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 800px 600px at 50% 30%,
+      color-mix(in oklab, var(--accent) 5%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+/* Reduced motion — drop the drifting spotlight layer entirely;
+   keep the two static layers. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow {
+    animation: none;
+    background:
+      linear-gradient(
+        to right,
+        transparent 0%,
+        color-mix(in oklab, var(--heading) 0.72%, transparent) 20%,
+        transparent 40%,
+        transparent 60%,
+        color-mix(in oklab, var(--heading) 0.72%, transparent) 80%,
+        transparent 100%
+      ),
+      radial-gradient(
+        ellipse 800px 600px at 50% 30%,
+        color-mix(in oklab, var(--accent) 3%, transparent),
+        transparent 70%
+      ),
+      var(--bg);
+  }
+
+  .dark .hero-glow {
+    background:
+      linear-gradient(
+        to right,
+        transparent 0%,
+        color-mix(in oklab, var(--heading) 1.2%, transparent) 20%,
+        transparent 40%,
+        transparent 60%,
+        color-mix(in oklab, var(--heading) 1.2%, transparent) 80%,
+        transparent 100%
+      ),
+      radial-gradient(
+        ellipse 800px 600px at 50% 30%,
+        color-mix(in oklab, var(--accent) 5%, transparent),
+        transparent 70%
+      ),
+      var(--bg);
+  }
+}
+
+/* Hairline grid for subtle backdrop hints (used inside mockups) */
+.surface-divider {
+  background-image: linear-gradient(to right, var(--line), var(--line));
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-weight: 300;
+  line-height: 1.7;
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background-color: var(--accent-subtle);
+  color: var(--heading);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
