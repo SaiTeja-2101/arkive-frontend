@@ -77,141 +77,113 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Hero atmosphere — three layered light fields                        */
-/* Layer 1: drifting sage spotlight (animated)                         */
-/* Layer 2: static vertical light columns                              */
-/* Layer 3: centered ambient sage glow                                 */
+/* Hero atmosphere — two volumetric light rays + centered ambient.    */
+/*                                                                    */
+/* Composition: one broader, softer left ray; one narrower, more      */
+/* focused right ray. Each breathes on its own slow rhythm with a     */
+/* tiny atmospheric drift. Light mode renders the rays as faint       */
+/* architectural shadow; dark mode renders them as luminous beams.    */
 /* ------------------------------------------------------------------ */
 
-@property --spotlight-x {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 35%;
-}
-
-@property --spotlight-y {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 25%;
-}
-
-@keyframes spotlight-drift {
-  0% {
-    --spotlight-x: 35%;
-    --spotlight-y: 25%;
-  }
-  25% {
-    --spotlight-x: 60%;
-    --spotlight-y: 35%;
-  }
-  50% {
-    --spotlight-x: 55%;
-    --spotlight-y: 20%;
-  }
-  75% {
-    --spotlight-x: 40%;
-    --spotlight-y: 38%;
-  }
-  100% {
-    --spotlight-x: 35%;
-    --spotlight-y: 25%;
-  }
-}
-
-/* Light mode (default in :root) — opacities reduced by 40%.
-   Columns use --heading (near-black in light) so they read as
-   architectural shadow rather than invisible white-on-white. */
 .hero-glow {
   background:
     radial-gradient(
-      ellipse 600px 400px at var(--spotlight-x) var(--spotlight-y),
-      color-mix(in oklab, var(--accent) 2.4%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(
-      to right,
-      transparent 0%,
-      color-mix(in oklab, var(--heading) 0.72%, transparent) 20%,
-      transparent 40%,
-      transparent 60%,
-      color-mix(in oklab, var(--heading) 0.72%, transparent) 80%,
-      transparent 100%
-    ),
-    radial-gradient(
-      ellipse 800px 600px at 50% 30%,
-      color-mix(in oklab, var(--accent) 3%, transparent),
-      transparent 70%
+      ellipse 1000px 700px at 50% 28%,
+      color-mix(in oklab, var(--accent) 2%, transparent),
+      transparent 72%
     ),
     var(--bg);
-  animation: spotlight-drift 40s ease-in-out infinite;
 }
 
-/* Dark mode — full spec opacities. Columns use --heading
-   (near-white) so they read as soft light beams. */
+/* Left ray — broader, softer, slower */
+.hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: -10% -5%;
+  pointer-events: none;
+  background: linear-gradient(
+    102deg,
+    transparent 14%,
+    color-mix(in oklab, var(--heading) 0.5%, transparent) 22%,
+    color-mix(in oklab, var(--heading) 1.1%, transparent) 28%,
+    color-mix(in oklab, var(--heading) 0.5%, transparent) 34%,
+    transparent 44%
+  );
+  animation: hero-ray-a 28s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* Right ray — narrower, more focused */
+.hero-glow::after {
+  content: "";
+  position: absolute;
+  inset: -10% -5%;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 62%,
+    color-mix(in oklab, var(--heading) 0.6%, transparent) 70%,
+    color-mix(in oklab, var(--heading) 1.4%, transparent) 74%,
+    color-mix(in oklab, var(--heading) 0.6%, transparent) 78%,
+    transparent 86%
+  );
+  animation: hero-ray-b 34s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* Dark mode — same composition, slightly higher beam intensity */
 .dark .hero-glow {
   background:
     radial-gradient(
-      ellipse 600px 400px at var(--spotlight-x) var(--spotlight-y),
+      ellipse 1000px 700px at 50% 28%,
       color-mix(in oklab, var(--accent) 4%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(
-      to right,
-      transparent 0%,
-      color-mix(in oklab, var(--heading) 1.2%, transparent) 20%,
-      transparent 40%,
-      transparent 60%,
-      color-mix(in oklab, var(--heading) 1.2%, transparent) 80%,
-      transparent 100%
-    ),
-    radial-gradient(
-      ellipse 800px 600px at 50% 30%,
-      color-mix(in oklab, var(--accent) 5%, transparent),
-      transparent 70%
+      transparent 72%
     ),
     var(--bg);
 }
 
-/* Reduced motion — drop the drifting spotlight layer entirely;
-   keep the two static layers. */
-@media (prefers-reduced-motion: reduce) {
-  .hero-glow {
-    animation: none;
-    background:
-      linear-gradient(
-        to right,
-        transparent 0%,
-        color-mix(in oklab, var(--heading) 0.72%, transparent) 20%,
-        transparent 40%,
-        transparent 60%,
-        color-mix(in oklab, var(--heading) 0.72%, transparent) 80%,
-        transparent 100%
-      ),
-      radial-gradient(
-        ellipse 800px 600px at 50% 30%,
-        color-mix(in oklab, var(--accent) 3%, transparent),
-        transparent 70%
-      ),
-      var(--bg);
-  }
+.dark .hero-glow::before {
+  background: linear-gradient(
+    102deg,
+    transparent 14%,
+    color-mix(in oklab, var(--heading) 0.9%, transparent) 22%,
+    color-mix(in oklab, var(--heading) 2%, transparent) 28%,
+    color-mix(in oklab, var(--heading) 0.9%, transparent) 34%,
+    transparent 44%
+  );
+}
 
-  .dark .hero-glow {
-    background:
-      linear-gradient(
-        to right,
-        transparent 0%,
-        color-mix(in oklab, var(--heading) 1.2%, transparent) 20%,
-        transparent 40%,
-        transparent 60%,
-        color-mix(in oklab, var(--heading) 1.2%, transparent) 80%,
-        transparent 100%
-      ),
-      radial-gradient(
-        ellipse 800px 600px at 50% 30%,
-        color-mix(in oklab, var(--accent) 5%, transparent),
-        transparent 70%
-      ),
-      var(--bg);
+.dark .hero-glow::after {
+  background: linear-gradient(
+    112deg,
+    transparent 62%,
+    color-mix(in oklab, var(--heading) 1.1%, transparent) 70%,
+    color-mix(in oklab, var(--heading) 2.4%, transparent) 74%,
+    color-mix(in oklab, var(--heading) 1.1%, transparent) 78%,
+    transparent 86%
+  );
+}
+
+/* Ultra-slow opacity breathing + sub-pixel atmospheric drift.
+   Different periods so the rays never sync — gives the scene
+   a living, subconscious quality. */
+@keyframes hero-ray-a {
+  0%, 100% { opacity: 0.7; transform: translate3d(-1%, 0, 0); }
+  50%      { opacity: 1;   transform: translate3d(1%, -0.5%, 0); }
+}
+
+@keyframes hero-ray-b {
+  0%, 100% { opacity: 0.85; transform: translate3d(0.5%, -0.4%, 0); }
+  50%      { opacity: 0.6;  transform: translate3d(-0.5%, 0.4%, 0); }
+}
+
+/* Reduced motion — hold rays at a calm mid-state. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow::before,
+  .hero-glow::after {
+    animation: none;
+    opacity: 0.85;
+    transform: none;
   }
 }
 

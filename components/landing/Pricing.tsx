@@ -84,6 +84,17 @@ export function Pricing() {
 
   return (
     <section id="pricing" className="relative">
+      {/* Atmospheric bridge — a quiet sage wash at the bottom edge that
+          leads naturally into the FinalCTA's glow. No visible seam. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[360px]"
+        style={{
+          backgroundImage:
+            "radial-gradient(70% 100% at 50% 100%, color-mix(in oklab, var(--accent) 2.5%, transparent), transparent 72%)",
+        }}
+      />
+
       <div className="mx-auto max-w-[1280px] px-6 py-32 md:px-8 md:py-48">
         {/* Header */}
         <motion.div

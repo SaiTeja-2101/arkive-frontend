@@ -42,16 +42,14 @@ function GithubMark({ size = 14 }: { size?: number }) {
 
 function Wordmark() {
   return (
-    <span className="font-heading text-[16px] font-semibold tracking-tight text-heading">
-      Ark
-      <span className="relative inline-block">
-        <span className="relative z-10">i</span>
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-1/2 top-[5px] h-[4.5px] w-[4.5px] -translate-x-1/2 rounded-full bg-accent"
-        />
+    <span
+      aria-hidden
+      className="select-none font-heading text-[18px] leading-none"
+    >
+      <span className="font-black tracking-[-0.025em] text-heading">ARK</span>
+      <span className="font-extralight tracking-[-0.012em] text-heading/50">
+        IVE
       </span>
-      ve
     </span>
   );
 }
@@ -72,7 +70,7 @@ function ThemeToggle() {
       aria-label={`Switch to ${next} mode`}
       onClick={() => setTheme(next)}
       className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted outline-none",
+        "inline-flex h-10 w-10 items-center justify-center rounded-full border border-line text-muted outline-none",
         "transition-colors duration-200 hover:border-line-strong hover:text-heading",
         "focus-visible:ring-2 focus-visible:ring-accent/40",
       )}
@@ -81,20 +79,20 @@ function ThemeToggle() {
         {mounted ? (
           <motion.span
             key={isDark ? "moon" : "sun"}
-            initial={reduceMotion ? false : { opacity: 0, rotate: -20 }}
+            initial={reduceMotion ? false : { opacity: 0, rotate: -28 }}
             animate={{ opacity: 1, rotate: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, rotate: 20 }}
-            transition={{ duration: 0.18, ease: EASE }}
+            exit={reduceMotion ? undefined : { opacity: 0, rotate: 28 }}
+            transition={{ duration: 0.24, ease: EASE }}
             className="grid place-items-center"
           >
             {isDark ? (
-              <Moon size={14} strokeWidth={1.7} />
+              <Moon size={20} strokeWidth={1.65} />
             ) : (
-              <Sun size={14} strokeWidth={1.7} />
+              <Sun size={20} strokeWidth={1.65} />
             )}
           </motion.span>
         ) : (
-          <span className="h-3.5 w-3.5" aria-hidden />
+          <span className="h-[20px] w-[20px]" aria-hidden />
         )}
       </AnimatePresence>
     </button>
@@ -139,7 +137,7 @@ export function Footer() {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "font-body text-[13px] text-muted outline-none",
+                  "font-body text-[16px] text-muted outline-none",
                   "transition-colors duration-200 hover:text-heading",
                   "focus-visible:text-heading focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:rounded-sm",
                 )}
@@ -153,17 +151,17 @@ export function Footer() {
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <a
-              href="https://github.com/SaiTeja-2101/arkive"
+              href="https://github.com/SaiTeja-2101"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Arkive on GitHub"
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted outline-none",
+                "inline-flex h-10 w-10 items-center justify-center rounded-full border border-line text-muted outline-none",
                 "transition-colors duration-200 hover:border-line-strong hover:text-heading",
                 "focus-visible:ring-2 focus-visible:ring-accent/40",
               )}
             >
-              <GithubMark size={14} />
+              <GithubMark size={18} />
             </a>
           </div>
         </div>
@@ -175,7 +173,7 @@ export function Footer() {
             "md:flex-row md:items-center md:justify-between",
           )}
         >
-          <p className="font-mono text-[11.5px] text-muted">
+          <p className="font-mono text-[13px] text-muted">
             © 2026 Arkive. All rights reserved.
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -183,14 +181,14 @@ export function Footer() {
               <a
                 key={link.href}
                 href={link.href}
-                className="font-body text-[12px] text-muted transition-colors duration-200 hover:text-heading"
+                className="font-body text-[13px] text-muted transition-colors duration-200 hover:text-heading"
               >
                 {link.label}
               </a>
             ))}
             <a
               href="#status"
-              className="inline-flex items-center gap-2 font-body text-[12px] text-muted transition-colors duration-200 hover:text-heading"
+              className="inline-flex items-center gap-2 font-body text-[13px] text-muted transition-colors duration-200 hover:text-heading"
             >
               <span aria-hidden className="relative grid h-2 w-2 place-items-center">
                 <span className="absolute inset-0 rounded-full bg-accent" />

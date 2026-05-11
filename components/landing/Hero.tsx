@@ -102,9 +102,9 @@ export function Hero() {
   return (
     <section
       id="hero"
-      className="relative isolate overflow-hidden pt-[120px] pb-[80px] md:pb-[120px]"
+      className="relative isolate overflow-hidden pt-[136px] pb-[88px] md:pt-[152px] md:pb-[128px]"
     >
-      {/* Single radial accent glow — no mesh, no blob */}
+      {/* Atmosphere — 2 volumetric rays + centered sage ambient (in globals.css) */}
       <div
         aria-hidden
         className="hero-glow pointer-events-none absolute inset-0 -z-10"
@@ -135,7 +135,7 @@ export function Hero() {
             animate="visible"
             variants={headline}
             className={cn(
-              "mt-8 font-heading font-bold text-heading",
+              "mt-10 font-heading font-bold text-heading",
               "text-[44px] leading-[1.02] tracking-[-0.025em]",
               "sm:text-[56px] sm:tracking-[-0.03em]",
               "md:text-[64px] md:tracking-[-0.035em]",
@@ -162,7 +162,7 @@ export function Hero() {
                   className={cn(
                     "inline-block",
                     w.emphasized &&
-                      "font-serif font-normal italic text-accent tracking-[-0.01em]",
+                      "font-serif font-normal italic text-accent tracking-[-0.018em]",
                   )}
                 >
                   {w.text}
@@ -176,7 +176,7 @@ export function Hero() {
             initial={reduceMotion ? false : "hidden"}
             animate="visible"
             variants={fadeUp(1.05)}
-            className="mt-8 max-w-[640px] font-body text-[17px] font-light leading-[1.7] text-fg md:text-[18px]"
+            className="mt-9 max-w-[640px] font-body text-[17px] font-light leading-[1.7] text-fg md:text-[18px]"
           >
             Stop hunting through folders. Arkive understands what&apos;s inside
             your files — search the way you actually think.
@@ -255,9 +255,18 @@ export function Hero() {
           initial={reduceMotion ? false : { opacity: 0, y: 32 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, ease: EASE, delay: 1.4 }}
-          className="relative mx-auto mt-20 max-w-[1100px] md:mt-32"
+          className="relative mx-auto mt-24 max-w-[1100px] md:mt-36"
         >
-          {/* Soft sage halo behind the card */}
+          {/* Outer ambient wash — wide, soft, atmospheric */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-x-10 -inset-y-20 -z-10 rounded-[64px] blur-3xl"
+            style={{
+              backgroundImage:
+                "radial-gradient(60% 55% at 50% 45%, color-mix(in oklab, var(--accent) 7%, transparent), transparent 80%)",
+            }}
+          />
+          {/* Inner halo — tighter sage glow integrating mockup with atmosphere */}
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-12 -inset-y-8 -z-10 rounded-[40px] blur-3xl"
@@ -289,7 +298,7 @@ function FloatingMockup({ reduceMotion }: { reduceMotion: boolean }) {
       }
       className={cn(
         "overflow-hidden rounded-2xl border border-line bg-surface",
-        "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_4%,transparent)_inset,0_24px_60px_-30px_rgba(0,0,0,0.35)]",
+        "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_6%,transparent)_inset,0_-1px_0_0_color-mix(in_oklab,var(--heading)_2%,transparent)_inset,0_1px_2px_rgba(0,0,0,0.06),0_12px_28px_-12px_rgba(0,0,0,0.18),0_40px_80px_-28px_rgba(0,0,0,0.42)]",
       )}
     >
       <BrowserChrome />

@@ -20,78 +20,83 @@ export function SocialProof() {
     hidden: {},
     visible: {
       transition: {
-        staggerChildren: reduceMotion ? 0 : 0.05,
+        staggerChildren: reduceMotion ? 0 : 0.06,
         delayChildren: reduceMotion ? 0 : 0.15,
       },
     },
   };
 
-  const item: Variants = {
-    hidden: { opacity: 0, y: 12 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.5, ease: EASE },
-    },
-  };
-
-  const labelVariant: Variants = {
+  const fadeUp: Variants = {
     hidden: { opacity: 0, y: 8 },
     visible: {
       opacity: 1,
       y: 0,
-      transition: { duration: 0.5, ease: EASE },
+      transition: { duration: 0.55, ease: EASE },
     },
   };
 
   return (
     <section
       aria-label="Trusted by students at top engineering institutes"
-      className="border-y border-line"
+      className="relative"
     >
       <motion.div
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, margin: "-15%" }}
         variants={container}
-        className={cn(
-          "mx-auto flex max-w-[1280px] flex-col items-center gap-6 px-6 py-16",
-          "md:flex-row md:items-center md:justify-between md:gap-10 md:px-8",
-        )}
+        className="mx-auto max-w-[1180px] px-6 py-20 md:px-8 md:py-24"
       >
-        {/* Label */}
-        <motion.span
-          variants={labelVariant}
-          className={cn(
-            "shrink-0 font-mono text-[11px] uppercase tracking-[0.18em] text-muted",
-            "text-center md:text-left",
-          )}
-        >
-          Trusted by students at
-        </motion.span>
+        {/* Editorial asymmetric grid — label left (4/12), names right (8/12).
+            Both share the same baseline so the line reads as one sentence. */}
+        <div className="grid grid-cols-1 items-baseline gap-y-6 md:grid-cols-12 md:gap-x-10">
+          {/* Label — sentence-case, body type, calm contrast.
+              Not an eyebrow, not a chip — a quiet sentence opener. */}
+          <motion.p
+            variants={fadeUp}
+            className={cn(
+              "md:col-span-4 lg:col-span-3",
+              "font-body text-[15px] font-normal leading-[1.5] tracking-[-0.005em] text-muted",
+            )}
+          >
+            Trusted by students at
+          </motion.p>
 
-        {/* Pills */}
-        <ul
-          className={cn(
-            "flex flex-wrap items-center justify-center gap-x-3 gap-y-2",
-            "md:justify-end",
-          )}
-        >
-          {INSTITUTIONS.map((name) => (
-            <motion.li key={name} variants={item}>
-              <span
-                className={cn(
-                  "inline-flex h-7 items-center rounded-full border border-line bg-transparent px-3",
-                  "font-body text-[13px] font-medium tracking-tight text-fg/85",
-                  "transition-colors duration-200",
-                  "hover:border-line-strong hover:bg-card hover:text-heading",
-                )}
+          {/* Names — inline, weight-contrast against the label,
+              separated by hairline mid-dots. No pills, no borders. */}
+          <ul
+            className={cn(
+              "flex flex-wrap items-baseline gap-x-3 gap-y-2",
+              "md:col-span-8 md:justify-end lg:col-span-9",
+            )}
+          >
+            {INSTITUTIONS.map((name, i) => (
+              <motion.li
+                key={name}
+                variants={fadeUp}
+                className="flex items-baseline"
               >
-                {name}
-              </span>
-            </motion.li>
-          ))}
-        </ul>
+                <span
+                  className={cn(
+                    "font-body text-[15px] font-medium leading-[1.5]",
+                    "tracking-[-0.008em] text-fg/85",
+                    "transition-colors duration-300 ease-out hover:text-heading",
+                  )}
+                >
+                  {name}
+                </span>
+                {i < INSTITUTIONS.length - 1 && (
+                  <span
+                    aria-hidden
+                    className="ml-3 select-none font-body text-[15px] leading-none text-fg/20"
+                  >
+                    ·
+                  </span>
+                )}
+              </motion.li>
+            ))}
+          </ul>
+        </div>
       </motion.div>
     </section>
   );
