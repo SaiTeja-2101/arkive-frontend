@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Menu, X } from "lucide-react";
+import { Menu, Moon, Sun, X } from "lucide-react";
+import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
 
 const NAV_LINKS = [
   { label: "Features", href: "#features" },
@@ -15,19 +17,111 @@ const NAV_LINKS = [
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
+// Floating capsule material. Translucent surface + soft backdrop blur,
+// faint inner highlight (reads in dark mode), layered ambient shadow.
+const CAPSULE = cn(
+  "rounded-[28px] border border-line bg-surface/65",
+  "backdrop-blur-xl backdrop-saturate-150",
+  "shadow-[0_1px_0_rgba(255,255,255,0.05)_inset,0_1px_2px_rgba(0,0,0,0.05),0_12px_32px_-14px_rgba(0,0,0,0.22),0_28px_64px_-28px_rgba(0,0,0,0.28)]",
+);
+
+// Restrained CTA — tactile but calm. Inner highlight + grounded shadow,
+// no sage glow. Hover deepens depth without raising contrast.
+const CTA_SHADOW =
+  "shadow-[0_1px_0_rgba(255,255,255,0.14)_inset,0_1px_2px_rgba(0,0,0,0.18),0_6px_16px_-6px_rgba(0,0,0,0.22)]";
+const CTA_SHADOW_HOVER =
+  "hover:shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_2px_4px_rgba(0,0,0,0.22),0_12px_28px_-10px_rgba(0,0,0,0.28)]";
+
+// Editorial wordmark — weight + opacity contrast between two zones.
+// "Ark"  : semibold, full heading color → the visual anchor.
+// "ive"  : light, ghosted to 60% heading → atmospheric tail.
+// The accent dot sits exactly at the seam, replacing the lowercase i's
+// tittle; that single chromatic mark is the brand. No icon, no monogram.
 function Wordmark() {
   return (
-    <span className="font-heading text-[17px] font-semibold tracking-tight text-heading">
-      Ark
-      <span className="relative inline-block">
-        <span className="relative z-10">i</span>
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-1/2 top-[5px] h-[5px] w-[5px] -translate-x-1/2 rounded-full bg-accent"
-        />
+    <span
+      aria-hidden
+      className="select-none font-heading text-[22px] leading-none"
+      style={{ fontFeatureSettings: '"ss01", "ss02"' }}
+    >
+      <span className="font-black tracking-[-0.025em] text-heading">
+        ARK
       </span>
-      ve
+      <span className="font-extralight tracking-[-0.012em] text-heading/50">
+        IVE
+      </span>
     </span>
+  );
+}
+
+function NavLink({ label, href }: { label: string; href: string }) {
+  return (
+    <a
+      href={href}
+      className={cn(
+        "group relative inline-flex h-10 items-center rounded-full px-4 outline-none",
+        "font-body text-[15.5px] font-medium tracking-[-0.008em] text-fg/90",
+        "transition-colors duration-300 ease-out hover:text-heading focus-visible:text-heading",
+        "focus-visible:ring-2 focus-visible:ring-accent/40",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-0 rounded-full bg-fg/[0.05] opacity-0",
+          "transition-opacity duration-300 ease-out",
+          "group-hover:opacity-100 group-focus-visible:opacity-100",
+        )}
+      />
+      <span className="relative">{label}</span>
+    </a>
+  );
+}
+
+function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => setMounted(true), []);
+
+  const isDark = mounted ? resolvedTheme === "dark" : true;
+  const next = isDark ? "light" : "dark";
+
+  return (
+    <button
+      type="button"
+      aria-label={`Switch to ${next} mode`}
+      onClick={() => setTheme(next)}
+      className={cn(
+        "relative inline-flex h-10 w-10 items-center justify-center rounded-full outline-none",
+        "border border-transparent text-muted",
+        "transition-[background-color,border-color,color] duration-300 ease-out",
+        "hover:border-line hover:bg-fg/[0.05] hover:text-heading",
+        "focus-visible:ring-2 focus-visible:ring-accent/40",
+      )}
+    >
+      <AnimatePresence initial={false} mode="wait">
+        {mounted ? (
+          <motion.span
+            key={isDark ? "moon" : "sun"}
+            initial={reduceMotion ? false : { opacity: 0, rotate: -28 }}
+            animate={{ opacity: 1, rotate: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, rotate: 28 }}
+            transition={{ duration: 0.24, ease: EASE }}
+            className="grid place-items-center"
+          >
+            {isDark ? (
+              <Moon size={20} strokeWidth={1.65} />
+            ) : (
+              <Sun size={20} strokeWidth={1.65} />
+            )}
+          </motion.span>
+        ) : (
+          <span className="h-[20px] w-[20px]" aria-hidden />
+        )}
+      </AnimatePresence>
+    </button>
   );
 }
 
@@ -36,9 +130,9 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const reduceMotion = useReducedMotion();
 
-  // Frosted state after 60px scroll
+  // Subtle material lift once the page begins to scroll.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 60);
+    const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -61,169 +155,213 @@ export function Navbar() {
 
   const closeDrawer = () => setMobileOpen(false);
 
+  const handleSignIn = async () => {
+    const supabase = createClient();
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+      },
+    });
+  };
+
   return (
     <motion.header
-      initial={reduceMotion ? false : { opacity: 0, y: -8 }}
+      initial={reduceMotion ? false : { opacity: 0, y: -12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: EASE, delay: 0.1 }}
-      className={cn(
-        "fixed inset-x-0 top-0 z-50 transition-[background-color,backdrop-filter,border-color] duration-300 ease-out",
-        scrolled
-          ? "border-b border-line bg-bg/70 backdrop-blur-xl backdrop-saturate-150"
-          : "border-b border-transparent bg-transparent",
-      )}
+      transition={{ duration: 0.7, ease: EASE, delay: 0.1 }}
+      className="fixed inset-x-0 top-0 z-50 px-4 pt-4 md:pt-5"
     >
-      <nav
-        aria-label="Primary"
-        className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6 md:px-8 lg:h-[72px]"
-      >
-        {/* Left — Logo */}
-        <Link
-          href="/"
-          aria-label="Arkive — home"
-          className="group inline-flex items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+      <div className="mx-auto max-w-[1320px]">
+        <div
+          className={cn(
+            CAPSULE,
+            "transition-[background-color,border-color] duration-500 ease-out",
+            scrolled && "border-line-strong bg-surface/80",
+          )}
         >
-          <Wordmark />
-        </Link>
-
-        {/* Center — Nav links (desktop) */}
-        <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 md:flex">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="group relative inline-flex h-8 items-center font-body text-[14px] text-muted outline-none transition-colors duration-200 hover:text-heading focus-visible:text-heading"
+          <nav
+            aria-label="Primary"
+            className="relative flex h-[64px] items-center justify-between pl-5 pr-3 md:h-[76px] md:pl-7 md:pr-4"
+          >
+            {/* Left — Wordmark */}
+            <Link
+              href="/"
+              aria-label="Arkive — home"
+              className="group inline-flex items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
-              {link.label}
+              <Wordmark />
+            </Link>
+
+            {/* Center — Nav links (desktop) */}
+            <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 md:flex">
+              {NAV_LINKS.map((link) => (
+                <NavLink key={link.href} {...link} />
+              ))}
+            </div>
+
+            {/* Right — Theme + Auth cluster */}
+            <div className="flex items-center gap-1.5 md:gap-2">
+              <div className="hidden sm:block">
+                <ThemeToggle />
+              </div>
+
               <span
                 aria-hidden
-                className="absolute -bottom-0.5 left-0 h-px w-0 bg-accent transition-[width] duration-300 ease-out group-hover:w-full group-focus-visible:w-full"
+                className="mx-0.5 hidden h-6 w-px bg-line sm:block"
               />
-            </a>
-          ))}
-        </div>
 
-        {/* Right — Auth cluster */}
-        <div className="flex items-center gap-1.5">
-          <motion.a
-            href="#sign-in"
-            whileHover={reduceMotion ? undefined : { scale: 1.02 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-            transition={{ duration: 0.15, ease: EASE }}
-            className="hidden h-9 items-center rounded-full px-3.5 font-body text-[14px] text-muted outline-none transition-colors duration-200 hover:text-heading focus-visible:text-heading focus-visible:ring-2 focus-visible:ring-accent/40 sm:inline-flex"
-          >
-            Sign in
-          </motion.a>
+              <motion.button
+                type="button"
+                onClick={handleSignIn}
+                whileHover={reduceMotion ? undefined : { y: -1 }}
+                transition={{ duration: 0.2, ease: EASE }}
+                className={cn(
+                  "hidden h-10 items-center rounded-full px-4 outline-none sm:inline-flex",
+                  "font-body text-[16px] font-medium tracking-[-0.005em] text-muted",
+                  "transition-colors duration-200 hover:text-heading",
+                  "focus-visible:ring-2 focus-visible:ring-accent/40",
+                )}
+              >
+                Sign in
+              </motion.button>
 
-          <motion.a
-            href="#get-started"
-            whileHover={reduceMotion ? undefined : { scale: 1.02 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-            transition={{ duration: 0.15, ease: EASE }}
-            className={cn(
-              "hidden h-9 items-center rounded-full bg-accent px-4 font-body text-[14px] font-medium text-accent-on outline-none",
-              "transition-colors duration-200 hover:bg-accent-hover",
-              "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-              "sm:inline-flex",
-            )}
-          >
-            Get started free
-          </motion.a>
+              <motion.button
+                type="button"
+                onClick={handleSignIn}
+                whileHover={reduceMotion ? undefined : { y: -1 }}
+                whileTap={reduceMotion ? undefined : { y: 0, scale: 0.985 }}
+                transition={{ duration: 0.18, ease: EASE }}
+                className={cn(
+                  "hidden h-10 items-center rounded-full bg-accent px-5 outline-none sm:inline-flex",
+                  "font-body text-[16px] font-medium tracking-[-0.005em] text-accent-on",
+                  CTA_SHADOW,
+                  CTA_SHADOW_HOVER,
+                  "transition-[background-color,box-shadow] duration-200 hover:bg-accent-hover",
+                  "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                )}
+              >
+                Get started free
+              </motion.button>
 
-          {/* Mobile hamburger */}
-          <button
-            type="button"
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-drawer"
-            onClick={() => setMobileOpen((v) => !v)}
-            className={cn(
-              "inline-flex h-9 w-9 items-center justify-center rounded-full text-fg outline-none",
-              "transition-colors duration-200 hover:bg-card",
-              "focus-visible:ring-2 focus-visible:ring-accent/40",
-              "sm:hidden",
-            )}
-          >
-            <AnimatePresence initial={false} mode="wait">
-              {mobileOpen ? (
-                <motion.span
-                  key="x"
-                  initial={{ opacity: 0, rotate: -45 }}
-                  animate={{ opacity: 1, rotate: 0 }}
-                  exit={{ opacity: 0, rotate: 45 }}
-                  transition={{ duration: 0.18, ease: EASE }}
-                  className="grid place-items-center"
+              {/* Mobile cluster — theme + hamburger, same material language */}
+              <div className="flex items-center gap-0.5 sm:hidden">
+                <ThemeToggle />
+                <button
+                  type="button"
+                  aria-label={mobileOpen ? "Close menu" : "Open menu"}
+                  aria-expanded={mobileOpen}
+                  aria-controls="mobile-drawer"
+                  onClick={() => setMobileOpen((v) => !v)}
+                  className={cn(
+                    "inline-flex h-10 w-10 items-center justify-center rounded-full text-fg outline-none",
+                    "border border-transparent transition-[background-color,border-color] duration-200",
+                    "hover:border-line hover:bg-fg/[0.05]",
+                    "focus-visible:ring-2 focus-visible:ring-accent/40",
+                  )}
                 >
-                  <X size={18} strokeWidth={1.5} />
-                </motion.span>
-              ) : (
-                <motion.span
-                  key="menu"
-                  initial={{ opacity: 0, rotate: 45 }}
-                  animate={{ opacity: 1, rotate: 0 }}
-                  exit={{ opacity: 0, rotate: -45 }}
-                  transition={{ duration: 0.18, ease: EASE }}
-                  className="grid place-items-center"
-                >
-                  <Menu size={18} strokeWidth={1.5} />
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </button>
-        </div>
-      </nav>
-
-      {/* Mobile drawer */}
-      <AnimatePresence initial={false}>
-        {mobileOpen && (
-          <motion.div
-            id="mobile-drawer"
-            key="drawer"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.28, ease: EASE }}
-            className="overflow-hidden border-t border-line bg-bg sm:hidden"
-          >
-            <div className="flex flex-col gap-1 px-6 py-4">
-              {NAV_LINKS.map((link, i) => (
-                <motion.a
-                  key={link.href}
-                  href={link.href}
-                  onClick={closeDrawer}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.3,
-                    ease: EASE,
-                    delay: 0.06 * i + 0.05,
-                  }}
-                  className="flex h-12 items-center font-body text-[15px] text-fg transition-colors duration-200 hover:text-heading"
-                >
-                  {link.label}
-                </motion.a>
-              ))}
-
-              <div className="mt-3 flex flex-col gap-2 border-t border-line pt-4">
-                <a
-                  href="#sign-in"
-                  onClick={closeDrawer}
-                  className="flex h-11 items-center justify-center rounded-full border border-line font-body text-[14px] text-fg transition-colors duration-200 hover:border-line-strong"
-                >
-                  Sign in
-                </a>
-                <a
-                  href="#get-started"
-                  onClick={closeDrawer}
-                  className="flex h-11 items-center justify-center rounded-full bg-accent font-body text-[14px] font-medium text-accent-on transition-colors duration-200 hover:bg-accent-hover"
-                >
-                  Get started free
-                </a>
+                  <AnimatePresence initial={false} mode="wait">
+                    {mobileOpen ? (
+                      <motion.span
+                        key="x"
+                        initial={{ opacity: 0, rotate: -45 }}
+                        animate={{ opacity: 1, rotate: 0 }}
+                        exit={{ opacity: 0, rotate: 45 }}
+                        transition={{ duration: 0.18, ease: EASE }}
+                        className="grid place-items-center"
+                      >
+                        <X size={20} strokeWidth={1.65} />
+                      </motion.span>
+                    ) : (
+                      <motion.span
+                        key="menu"
+                        initial={{ opacity: 0, rotate: 45 }}
+                        animate={{ opacity: 1, rotate: 0 }}
+                        exit={{ opacity: 0, rotate: -45 }}
+                        transition={{ duration: 0.18, ease: EASE }}
+                        className="grid place-items-center"
+                      >
+                        <Menu size={20} strokeWidth={1.65} />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </button>
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </nav>
+
+          {/* Mobile drawer — extends the capsule downward as one object */}
+          <AnimatePresence initial={false}>
+            {mobileOpen && (
+              <motion.div
+                id="mobile-drawer"
+                key="drawer"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.32, ease: EASE }}
+                className="overflow-hidden sm:hidden"
+              >
+                <div className="border-t border-line px-5 pb-5 pt-3">
+                  <div className="flex flex-col">
+                    {NAV_LINKS.map((link, i) => (
+                      <motion.a
+                        key={link.href}
+                        href={link.href}
+                        onClick={closeDrawer}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: 0.28,
+                          ease: EASE,
+                          delay: 0.05 * i + 0.04,
+                        }}
+                        className="flex h-12 items-center font-body text-[16px] font-medium tracking-[-0.008em] text-fg transition-colors duration-200 hover:text-heading"
+                      >
+                        {link.label}
+                      </motion.a>
+                    ))}
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-2 border-t border-line pt-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeDrawer();
+                        handleSignIn();
+                      }}
+                      className={cn(
+                        "flex h-12 items-center justify-center rounded-full border border-line outline-none",
+                        "font-body text-[14.5px] font-medium text-fg",
+                        "transition-colors duration-200 hover:border-line-strong hover:bg-fg/[0.04]",
+                        "focus-visible:ring-2 focus-visible:ring-accent/40",
+                      )}
+                    >
+                      Sign in
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeDrawer();
+                        handleSignIn();
+                      }}
+                      className={cn(
+                        "flex h-12 items-center justify-center rounded-full bg-accent outline-none",
+                        "font-body text-[14.5px] font-medium text-accent-on",
+                        CTA_SHADOW,
+                        "transition-colors duration-200 hover:bg-accent-hover",
+                        "focus-visible:ring-2 focus-visible:ring-accent/50",
+                      )}
+                    >
+                      Get started free
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
     </motion.header>
   );
 }

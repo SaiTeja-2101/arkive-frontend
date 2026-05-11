@@ -42,17 +42,20 @@ export function FinalCTA() {
       id="get-started"
       className="relative isolate overflow-hidden"
     >
-      {/* Soft centered sage glow — calmer than the Hero glow */}
+      {/* Atmosphere — multi-stop wide radial so the glow never presents
+          a hard edge. Top of section continues the soft sage hint left
+          off by Pricing; body builds to a calm centered glow; bottom
+          fades into Footer. No visible seams in either direction. */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
           backgroundImage:
-            "radial-gradient(600px 500px at 50% 50%, color-mix(in oklab, var(--accent) 5%, transparent), transparent 70%)",
+            "radial-gradient(120% 100% at 50% 50%, color-mix(in oklab, var(--accent) 6%, transparent) 0%, color-mix(in oklab, var(--accent) 2.5%, transparent) 42%, color-mix(in oklab, var(--accent) 1%, transparent) 75%, transparent 100%)",
         }}
       />
 
-      <div className="mx-auto max-w-[1280px] px-6 py-40 md:px-8 md:py-16 lg:py-20">
+      <div className="mx-auto max-w-[1280px] px-6 py-32 md:px-8 md:py-40 lg:py-48">
         <motion.div
           initial={reduceMotion ? false : "hidden"}
           whileInView="visible"
