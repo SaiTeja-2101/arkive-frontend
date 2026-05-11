@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Marketing landing page for **Arkive**, an AI-powered cloud storage product with semantic search. Single-page Next.js App Router site; no backend in this repo (Supabase + Google OAuth integration planned but not yet wired).
+Marketing landing page for **Arkive**, an AI-powered cloud storage product with semantic search. Single-page Next.js App Router site at `app/page.tsx`. Supabase auth (Google OAuth) is wired via `@supabase/ssr` — `/dashboard` is a session-gated route that fetches `/api/me` from an external Express + Drizzle backend (`NEXT_PUBLIC_API_URL`, defaults to `http://localhost:4000`). The backend lives outside this repo; if it's down, the dashboard renders the error inline rather than failing.
 
 ## Commands
 
@@ -58,14 +58,17 @@ Four fonts loaded via `next/font/google` in `app/layout.tsx`:
 
 ```
 app/
-  layout.tsx       fonts, ThemeProvider, metadata
-  page.tsx         composes landing sections in order
-  globals.css      tokens, @theme inline, hero atmosphere CSS
+  layout.tsx              fonts, ThemeProvider, metadata
+  page.tsx                composes landing sections in order
+  globals.css             tokens, @theme inline, hero atmosphere CSS
+  auth/callback/route.ts  OAuth callback handler
+  dashboard/              session-gated; calls external /api/me
 components/
   theme-provider.tsx
-  landing/         one file per section, each self-contained
+  landing/                one file per section, each self-contained
 lib/
-  utils.ts         only exports cn() = twMerge(clsx(...))
+  utils.ts                only exports cn() = twMerge(clsx(...))
+  supabase/               client.ts (browser) + server.ts (RSC, async cookies)
 ```
 
 Path alias: `@/*` → repo root (see `tsconfig.json`).
@@ -77,20 +80,21 @@ Each component in `components/landing/` owns its own data, mockup JSX, and motio
 - Standard easing: `[0.25, 0.1, 0.25, 1]` (sometimes `easeInOut` for ambient loops). No `spring` unless intentional.
 - `whileInView={{ once: true, margin: "-10%" | "-15%" }}` for section entrances.
 - Buttons: `whileHover={{ scale: 1.02 }}` / `whileTap={{ scale: 0.98 }}`, `transition={{ duration: 0.15, ease: EASE }}`.
+- Primary CTA buttons (Navbar "Get started free", FinalCTA): `whileHover={{ y: -1 }}`, `whileTap={{ y: 0, scale: 0.985 }}`, paired with a hover shadow swap. The older `scale: 1.02/0.98` pattern is still fine for plan-card CTAs and inline links.
 - Every animated component checks `useReducedMotion()` and disables transforms / `whileHover` / `whileTap` when set. Color and opacity transitions stay regardless.
 - Pricing's billing toggle uses `layoutId="pricing-toggle"` for the sliding pill; price values use `<AnimatePresence mode="popLayout">` keyed by `${plan.id}-${annual ? "y" : "m"}` so the surrounding `$` and `/mo` stay still.
 
 ## Hero atmosphere
 
-The hero background is a three-layer composite living in the `.hero-glow` class in `globals.css`:
+`.hero-glow` in `globals.css` is the cinematic backdrop, structured as a base layer plus two ray pseudo-elements:
 
-1. Drifting sage spotlight (animated 40s `ease-in-out infinite`)
-2. Static vertical light columns (linear-gradient at 1.2% / 0.72% opacity)
-3. Centered ambient sage glow
+1. **Base** — `var(--bg)` plus a centered sage radial (`1000×700 at 50% 28%`).
+2. **`::before`** — broader, softer left ray. `linear-gradient(102deg, ...)` with `--heading`-mixed stops; `hero-ray-a` keyframes (28s) handle opacity breathing and sub-pixel `translate3d` drift.
+3. **`::after`** — narrower, more focused right ray at `112deg`; `hero-ray-b` keyframes (34s) intentionally desynchronized from `-a` so the rays never align.
 
-The drift uses CSS `@property --spotlight-x` / `--spotlight-y` registered as `<percentage>` so the keyframe positions interpolate smoothly. Editing the keyframes without preserving the `@property` declarations breaks the drift. `Hero.tsx` only renders `<div className="hero-glow ..." />` — don't move atmosphere logic into the JSX.
+Light vs dark: the light-mode `.hero-glow::before/::after` use lower `--heading` percentages (rays read as faint architectural shadow on bright bg); `.dark .hero-glow::before/::after` override with higher percentages so the same composition reads as luminous beams. `prefers-reduced-motion` holds both rays at a calm mid-state via `animation: none`.
 
-Light mode reduces all opacities by 40% (multiplied by 0.6). `prefers-reduced-motion` drops the drifting layer entirely and keeps the two static layers.
+`Hero.tsx` only renders `<div className="hero-glow ..." />`. Atmosphere logic stays in CSS — don't move ray gradients into JSX or framer-motion.
 
 ## Known gotchas
 
@@ -98,6 +102,8 @@ Light mode reduces all opacities by 40% (multiplied by 0.6). `prefers-reduced-mo
 - **next-themes hydration**: any component that reads `resolvedTheme` must gate render behind a `mounted` flag (`useState(false)` + `useEffect(() => setMounted(true), [])`). See the `ThemeToggle` in `Footer.tsx` for the pattern.
 - **Async cookies in Next 16**: when wiring Supabase server clients (planned), `const cookieStore = await cookies()` — synchronous access is removed in v16.
 - **No external images for product mockups.** Every "screenshot" in the landing page is handcrafted JSX with layered surfaces. Stay within this discipline.
+- **Brand wordmark is `ARK / IVE`, not "Arkive"**: both `Navbar.tsx` and `Footer.tsx` render the wordmark as two spans — `font-black text-heading` on `ARK`, `font-extralight text-heading/50` on `IVE`. The weight + opacity contrast IS the brand. If you add another surface that needs the wordmark, copy this two-zone pattern; don't fall back to lowercase or a single-weight string.
+- **Inter-section atmospheric bridges** (Pricing → FinalCTA pattern): when one dark section flows into another, the trailing section gets a bottom-anchored sage radial (`70% 100% at 50% 100%`, ~2.5% accent) and the receiving section uses a wide multi-stop radial (`120% 100% at 50% 50%` ramping `6% → 2.5% → 1% → transparent`) so the gradient is non-zero at both edges. This eliminates the "glow band" seam that single-stop radials produce.
 
 ## Design discipline (from AGENTS.md and design brief)
 
