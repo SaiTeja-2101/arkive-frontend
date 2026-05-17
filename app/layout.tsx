@@ -35,7 +35,7 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "Arkive — Your files, finally findable.",
+  title: "Arkive - Your files, finally findable.",
   description:
     "Personal cloud storage with AI. Stop hunting through folders — Arkive understands what's inside your files and lets you search the way you actually think.",
 };

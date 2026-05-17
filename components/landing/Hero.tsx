@@ -179,7 +179,7 @@ export function Hero() {
             className="mt-9 max-w-[640px] font-body text-[17px] font-light leading-[1.7] text-fg md:text-[18px]"
           >
             Stop hunting through folders. Arkive understands what&apos;s inside
-            your files — search the way you actually think.
+            your files - search the way you actually think.
           </motion.p>
 
           {/* CTAs */}

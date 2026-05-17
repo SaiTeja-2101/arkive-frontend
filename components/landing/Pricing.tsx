@@ -122,7 +122,7 @@ export function Pricing() {
           </h2>
           <p className="mx-auto mt-6 max-w-[520px] font-body text-[15.5px] font-light leading-[1.7] text-fg">
             Free for the first 5 GB. Upgrade when you outgrow it. Cancel any
-            time — your files stay yours.
+            time - your files stay yours.
           </p>
         </motion.div>
 

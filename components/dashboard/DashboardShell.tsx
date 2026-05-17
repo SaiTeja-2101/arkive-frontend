@@ -54,6 +54,32 @@ type UploadUrlResponse =
       storagePath: string;
     };
 
+/* -------------------------------------------------------------------------- */
+/* Poll /api/files/:id until status is no longer 'extracting' or 'uploaded'.   */
+/* Returns the final row, or null if we time out. Caps total wait at 5 min so  */
+/* a stuck job doesn't leave the UI tile spinning forever.                     */
+/* -------------------------------------------------------------------------- */
+const POLL_INTERVAL_MS = 1500;
+const POLL_TIMEOUT_MS = 5 * 60 * 1000;
+
+async function pollUntilTerminal(
+  fileId: string,
+): Promise<BackendFile | null> {
+  const start = Date.now();
+  while (Date.now() - start < POLL_TIMEOUT_MS) {
+    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+    try {
+      const { file } = await apiFetch<{ file: BackendFile }>(
+        `/api/files/${fileId}`,
+      );
+      if (file.status === "ready" || file.status === "failed") return file;
+    } catch (err) {
+      console.warn("[poll] transient error", err);
+    }
+  }
+  return null;
+}
+
 function useUploadLifecycle({
   onComplete,
 }: {
@@ -150,8 +176,24 @@ function useUploadLifecycle({
           },
         );
 
-        updateJob(jobId, { stage: "ready", progress: 100 });
-        onCompleteRef.current(backendToFileItem(commit.file));
+        // Bytes are uploaded; backend has handed the file to the extraction
+        // worker. Move the tile into the "processing" stage and poll until
+        // status flips to ready or failed.
+        updateJob(jobId, {
+          stage: "processing",
+          step: "extracting",
+          progress: 100,
+        });
+
+        const finalFile = await pollUntilTerminal(commit.file.id);
+
+        if (!finalFile || finalFile.status === "failed") {
+          updateJob(jobId, { stage: "error" });
+          return;
+        }
+
+        updateJob(jobId, { stage: "ready", step: undefined, progress: 100 });
+        onCompleteRef.current(backendToFileItem(finalFile));
         window.setTimeout(() => removeJob(jobId), 1200);
       } catch (err) {
         if ((err as Error).message === "upload_aborted") return;
@@ -390,10 +432,16 @@ export function DashboardShell({
 }) {
   const [active, setActive] = useState("home");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteSeed, setPaletteSeed] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [userCollections, setUserCollections] = useState<Collection[]>([]);
   const [files, setFiles] = useState<FileItem[]>(initialFiles);
+
+  const openPalette = useCallback((seed = "") => {
+    setPaletteSeed(seed);
+    setPaletteOpen(true);
+  }, []);
 
   const handleUploadComplete = useCallback((file: FileItem) => {
     setFiles((prev) => {
@@ -450,7 +498,7 @@ export function DashboardShell({
       <Sidebar
         active={active}
         onNavigate={setActive}
-        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenPalette={() => openPalette()}
         onPickFiles={addFiles}
         onPickFolder={addFiles}
         onCreateCollection={() => setCollectionOpen(true)}
@@ -463,7 +511,7 @@ export function DashboardShell({
         <div className="mx-auto w-full max-w-[1180px] px-8 pb-32 pt-12 md:px-12 md:pt-16">
           <SearchHero
             greeting={user.firstName}
-            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenPalette={openPalette}
           />
 
           <AISuggestions />
@@ -477,7 +525,11 @@ export function DashboardShell({
         </div>
       </main>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette
+        open={paletteOpen}
+        initialQuery={paletteSeed}
+        onClose={() => setPaletteOpen(false)}
+      />
 
       <UploadSheet
         open={uploadOpen}

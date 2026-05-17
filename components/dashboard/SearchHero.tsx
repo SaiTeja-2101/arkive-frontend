@@ -13,7 +13,7 @@ export function SearchHero({
   onOpenPalette,
 }: {
   greeting: string;
-  onOpenPalette: () => void;
+  onOpenPalette: (seed?: string) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
@@ -73,7 +73,7 @@ export function SearchHero({
 
         <button
           type="button"
-          onClick={onOpenPalette}
+          onClick={() => onOpenPalette()}
           className={cn(
             "group relative flex h-[72px] w-full items-center gap-4 rounded-2xl px-5 outline-none",
             "border border-line bg-surface text-left",
@@ -134,7 +134,7 @@ export function SearchHero({
             <motion.button
               key={q}
               type="button"
-              onClick={onOpenPalette}
+              onClick={() => onOpenPalette(q)}
               initial={reduceMotion ? false : { opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: EASE, delay: 0.45 + i * 0.06 }}

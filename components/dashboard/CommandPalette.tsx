@@ -11,13 +11,32 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/api";
 import {
-  FILES,
   COLLECTIONS,
   RECENT_QUERIES,
-  type FileItem,
+  formatBytes,
+  kindForName,
   type FileKind,
 } from "./data";
+
+/* -------------------------------------------------------------------------- */
+/* Backend search result shape — matches arkive-backend/src/routes/search.ts   */
+/* -------------------------------------------------------------------------- */
+type BackendSearchResult = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  status: string;
+  createdAt: string;
+  rank: number;
+  /**
+   * ts_headline output with `[[h]]…[[/h]]` markers around matched terms. Parsed
+   * client-side so we never render server-controlled HTML.
+   */
+  snippet: string;
+};
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -26,7 +45,7 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 /* -------------------------------------------------------------------------- */
 type Result =
   | { kind: "recent"; id: string; query: string }
-  | { kind: "file"; id: string; file: FileItem; matched?: string }
+  | { kind: "file"; id: string; file: BackendSearchResult }
   | {
       kind: "collection";
       id: string;
@@ -120,7 +139,7 @@ function SectionHeader({ children }: { children: ReactNode }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Highlight matched substring (case-insensitive)                              */
+/* Highlight matched substring (case-insensitive) — used for filenames         */
 /* -------------------------------------------------------------------------- */
 function highlight(text: string, query: string): ReactNode {
   if (!query) return text;
@@ -138,36 +157,110 @@ function highlight(text: string, query: string): ReactNode {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Parse ts_headline snippet with [[h]]…[[/h]] markers into highlighted spans  */
+/* -------------------------------------------------------------------------- */
+const HEADLINE_TOKEN = /\[\[h]]([\s\S]*?)\[\[\/h]]/g;
+
+function renderSnippet(snippet: string): ReactNode {
+  if (!snippet) return null;
+  const out: ReactNode[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  HEADLINE_TOKEN.lastIndex = 0;
+  while ((m = HEADLINE_TOKEN.exec(snippet)) !== null) {
+    if (m.index > last) out.push(snippet.slice(last, m.index));
+    out.push(
+      <span
+        key={`h-${m.index}`}
+        className="rounded-[3px] bg-accent-subtle px-[2px] text-accent"
+      >
+        {m[1]}
+      </span>,
+    );
+    last = m.index + m[0].length;
+  }
+  if (last < snippet.length) out.push(snippet.slice(last));
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Command palette                                                             */
 /* -------------------------------------------------------------------------- */
+const DEBOUNCE_MS = 220;
+
 export function CommandPalette({
   open,
+  initialQuery = "",
   onClose,
 }: {
   open: boolean;
+  initialQuery?: string;
   onClose: () => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [debounced, setDebounced] = useState(initialQuery);
+  const [searchResults, setSearchResults] = useState<BackendSearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const requestSeqRef = useRef(0);
 
   const handleQueryChange = useCallback((next: string) => {
     setQuery(next);
     setSelected(0);
   }, []);
 
-  // Reset query when palette closes
+  // Reset / seed query on open/close
   useEffect(() => {
     if (!open) {
-      const t = window.setTimeout(() => handleQueryChange(""), 220);
+      const t = window.setTimeout(() => {
+        handleQueryChange("");
+        setSearchResults([]);
+        setSearching(false);
+      }, 220);
       return () => window.clearTimeout(t);
     }
-    // Focus on next paint
+    handleQueryChange(initialQuery);
     const t = window.setTimeout(() => inputRef.current?.focus(), 60);
     return () => window.clearTimeout(t);
-  }, [open, handleQueryChange]);
+  }, [open, initialQuery, handleQueryChange]);
+
+  // Debounce the query — kicks the real search after the user stops typing.
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebounced(query.trim()), DEBOUNCE_MS);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  // Run search whenever the debounced query changes.
+  useEffect(() => {
+    if (!open) return;
+    if (!debounced) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    const seq = ++requestSeqRef.current;
+    setSearching(true);
+    apiFetch<{ results: BackendSearchResult[] }>(
+      `/api/search?q=${encodeURIComponent(debounced)}&limit=20`,
+    )
+      .then((data) => {
+        // Drop stale responses if a newer query has been kicked off.
+        if (seq !== requestSeqRef.current) return;
+        setSearchResults(data.results);
+      })
+      .catch((err) => {
+        if (seq !== requestSeqRef.current) return;
+        console.warn("[search] failed", err);
+        setSearchResults([]);
+      })
+      .finally(() => {
+        if (seq !== requestSeqRef.current) return;
+        setSearching(false);
+      });
+  }, [debounced, open]);
 
   // Build flat results list — order: recents (empty query) / files / collections / actions
   const results: Result[] = useMemo(() => {
@@ -179,17 +272,9 @@ export function CommandPalette({
         out.push({ kind: "recent", id: `r-${i}`, query: r }),
       );
     } else {
-      FILES.filter(
-        (f) =>
-          f.name.toLowerCase().includes(q) ||
-          f.preview?.toLowerCase().includes(q) ||
-          f.tags?.some((t) => t.toLowerCase().includes(q)) ||
-          f.collection?.toLowerCase().includes(q),
-      )
-        .slice(0, 5)
-        .forEach((file) =>
-          out.push({ kind: "file", id: `f-${file.id}`, file, matched: query }),
-        );
+      searchResults.forEach((file) =>
+        out.push({ kind: "file", id: `f-${file.id}`, file }),
+      );
 
       COLLECTIONS.filter(
         (c) =>
@@ -228,7 +313,7 @@ export function CommandPalette({
     );
 
     return out;
-  }, [query]);
+  }, [query, searchResults]);
 
   // Group result indices into sections for rendering
   const sections = useMemo(() => {
@@ -346,7 +431,7 @@ export function CommandPalette({
                 )}
               />
               <span className="hidden font-mono text-[11.5px] text-muted sm:inline">
-                ranked by meaning
+                {searching ? "searching…" : "ranked by relevance"}
               </span>
               <button
                 type="button"
@@ -484,7 +569,7 @@ function ResultRow({
     >
       {/* Left glyph */}
       {result.kind === "file" ? (
-        <MiniTile kind={result.file.kind} />
+        <MiniTile kind={kindForName(result.file.name)} />
       ) : result.kind === "collection" ? (
         <span
           aria-hidden
@@ -532,9 +617,9 @@ function ResultRow({
               {highlight(result.file.name, query)}
             </span>
             <span className="mt-0.5 block truncate font-body text-[13px] text-muted">
-              {result.file.preview
-                ? highlight(result.file.preview, query)
-                : `${result.file.size} · ${result.file.opened}`}
+              {result.file.snippet
+                ? renderSnippet(result.file.snippet)
+                : `${formatBytes(result.file.size)} · ${result.file.status}`}
             </span>
           </>
         )}
@@ -563,7 +648,7 @@ function ResultRow({
       {/* Right meta */}
       {result.kind === "file" && (
         <span className="hidden shrink-0 font-mono text-[11.5px] tabular-nums text-muted md:inline">
-          {result.file.opened}
+          {formatBytes(result.file.size)}
         </span>
       )}
       {result.kind === "action" && result.shortcut && (
