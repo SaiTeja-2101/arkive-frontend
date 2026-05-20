@@ -6,7 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Marketing landing page for **Arkive**, an AI-powered cloud storage product with semantic search. Single-page Next.js App Router site; no backend in this repo (Supabase + Google OAuth integration planned but not yet wired).
+Frontend for **Arkive**, an AI-powered cloud storage product with semantic search. Two surfaces in this repo:
+
+- `/` — marketing landing (sections composed in `app/page.tsx`)
+- `/dashboard` — authenticated app shell (sidebar, search palette, uploads, chat)
+- `/auth/callback` — Supabase OAuth code-exchange route handler
+
+The backend is a separate service (`arkive-backend`, default `http://localhost:4000`). Supabase (auth + storage signed URLs) is fully wired; Google OAuth flows through Supabase.
 
 ## Commands
 
@@ -20,6 +26,16 @@ Marketing landing page for **Arkive**, an AI-powered cloud storage product with 
 No test suite is configured.
 
 `next lint` was removed in Next 16; `npm run lint` invokes `eslint` directly via the flat config in `eslint.config.mjs`.
+
+### Environment
+
+`.env.local` must define:
+
+- `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase anon key
+- `NEXT_PUBLIC_API_URL` — `arkive-backend` base URL (falls back to `http://localhost:4000` in `lib/api.ts` and `app/dashboard/page.tsx`)
+
+The `NEXT_PUBLIC_*` prefix is required because both Supabase clients and `apiFetch` run in browser contexts.
 
 ## Tech stack — versions matter
 
@@ -70,7 +86,27 @@ lib/
 
 Path alias: `@/*` → repo root (see `tsconfig.json`).
 
-Each component in `components/landing/` owns its own data, mockup JSX, and motion variants. They don't share helpers beyond `cn()`. The animation easing tuple `[0.25, 0.1, 0.25, 1]` is duplicated as a local `EASE` constant in each section file — keep it consistent if you add new sections.
+Each component in `components/landing/` owns its own data, mockup JSX, and motion variants. They don't share helpers beyond `cn()`. The animation easing tuple `[0.25, 0.1, 0.25, 1]` is duplicated as a local `EASE` constant in each section file — the same convention extends to every `components/dashboard/*.tsx` and `app/dashboard/SignOutButton.tsx`. Keep it consistent if you add new sections or dashboard panels.
+
+## Dashboard (authenticated app)
+
+- **Auth gate** (`app/dashboard/page.tsx`): Server Component, `export const dynamic = "force-dynamic"`. Calls `supabase.auth.getUser()` and `redirect("/")` if unauthenticated, then fetches the initial file list server-side with the session's access token and hands it to `<DashboardShell>` (client) as `initialFiles`. The shell never refetches the initial list — it mutates `files` locally as uploads complete.
+- **Two Supabase clients** — never mix:
+  - `lib/supabase/client.ts` (`"use client"`, `createBrowserClient`) — for client components and `apiFetch`'s token lookup
+  - `lib/supabase/server.ts` (`createServerClient` with `await cookies()`) — for Server Components and route handlers. The `setAll` cookie adapter swallows write errors inside Server Components on the assumption that middleware will refresh the session; there is no middleware yet, so cookie writes from Server Components are best-effort.
+- **API helper** (`lib/api.ts`): `apiFetch<T>(path, init?)` attaches `Authorization: Bearer <supabase access token>` and throws on non-2xx. Use this for every client→backend call; do not hand-roll `fetch`.
+- **Upload lifecycle** (`useUploadLifecycle` inside `DashboardShell.tsx`): per file →
+  1. SHA-256 hash in browser (`lib/sha256.ts`, `crypto.subtle.digest`)
+  2. `POST /api/files/upload-url` returns either `{ duplicate: true, file }` (short-circuit) or `{ signedUrl, storagePath, file }`
+  3. **XHR** `PUT` to `signedUrl` — XHR, not `fetch`, because `xhr.upload.onprogress` is load-bearing for the upload-tile UI. Don't replace it.
+  4. `POST /api/files/commit`
+  5. Poll `GET /api/files/:id` every 1500ms up to 5 minutes until `status` is `ready` or `failed`
+
+  In-flight XHRs are tracked in a `Map` and aborted on unmount or explicit cancel.
+- **CommandPalette** (`components/dashboard/CommandPalette.tsx`): hits the backend search endpoint and parses `[[h]]…[[/h]]` markers (PostgreSQL `ts_headline` output) to highlight matched terms client-side. Never render the snippet as raw HTML — it's user-influenced.
+- **ChatPanel** (`components/dashboard/ChatPanel.tsx`): consumes a streaming `POST /api/chat` response with event types `sources` / `delta` / `done` / `error`, and renders inline `[1]` / `[2,3]` citation chips that scroll to corresponding source cards.
+- **Keyboard shortcuts** (registered in `DashboardShell`): ⌘K / Ctrl+K toggles the palette, ⌘J / Ctrl+J toggles chat, `/` opens the palette (suppressed when an `INPUT`/`TEXTAREA` is focused or another sheet is open).
+- **Sign-out** (`app/dashboard/SignOutButton.tsx`): calls `supabase.auth.signOut()` then `router.push("/")` and `router.refresh()` to drop the server cache.
 
 ## Animation conventions
 
@@ -95,6 +131,7 @@ Light mode reduces all opacities by 40% (multiplied by 0.6). `prefers-reduced-mo
 ## Known gotchas
 
 - **`lucide-react@1.14.0` packaging bug**: `Github` is in the `.d.ts` declarations but missing from the ESM build. Inline SVG is used in `components/landing/Footer.tsx → GithubMark`. Other icons (Menu, X, ArrowRight, Search, Bell, Check, Moon, Sun, Sparkles, ChevronDown/Right, FileText, Image, Music, Play, Plus, Minus) work fine.
+- **Dashboard sidebar icons are hand-rolled SVGs by design.** `components/dashboard/Sidebar.tsx` defines `IconHome`, `IconClock`, etc. inline at stroke 1.5 for visual consistency with the rest of the dashboard chrome — don't swap them for lucide equivalents.
 - **next-themes hydration**: any component that reads `resolvedTheme` must gate render behind a `mounted` flag (`useState(false)` + `useEffect(() => setMounted(true), [])`). See the `ThemeToggle` in `Footer.tsx` for the pattern.
 - **Async cookies in Next 16**: when wiring Supabase server clients (planned), `const cookieStore = await cookies()` — synchronous access is removed in v16.
 - **No external images for product mockups.** Every "screenshot" in the landing page is handcrafted JSX with layered surfaces. Stay within this discipline.

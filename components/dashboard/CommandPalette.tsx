@@ -192,10 +192,12 @@ export function CommandPalette({
   open,
   initialQuery = "",
   onClose,
+  onSelect,
 }: {
   open: boolean;
   initialQuery?: string;
   onClose: () => void;
+  onSelect?: (result: Result) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const [query, setQuery] = useState(initialQuery);
@@ -305,7 +307,7 @@ export function CommandPalette({
       {
         kind: "action",
         id: "a-ask",
-        label: "Ask Arkive a question",
+        label: "Ask Atlas a question",
         shortcut: "?",
         glyph: "ask",
       },
@@ -368,12 +370,14 @@ export function CommandPalette({
       }
       if (e.key === "Enter") {
         e.preventDefault();
+        const picked = results[selected];
+        if (picked) onSelect?.(picked);
         onClose();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, results.length, onClose]);
+  }, [open, results, selected, onClose, onSelect]);
 
   // Lock body scroll while open
   useEffect(() => {
@@ -494,7 +498,10 @@ export function CommandPalette({
                       query={query}
                       active={selected === idx}
                       onMouseEnter={() => setSelected(idx)}
-                      onClick={onClose}
+                      onClick={() => {
+                        onSelect?.(result);
+                        onClose();
+                      }}
                       idx={idx}
                     />
                   ))}

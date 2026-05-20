@@ -14,6 +14,7 @@ import { useTheme } from "next-themes";
 import { Moon, Sun, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { useIsMobile } from "@/lib/use-is-mobile";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -51,6 +52,23 @@ const IconHome = ({ className }: IconProps) => (
     strokeLinejoin="round"
   >
     <path d="M3.5 10.5 12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-3.5v-6h-7v6H5a1.5 1.5 0 0 1-1.5-1.5z" />
+  </svg>
+);
+
+/* Atlas — 4-point compass-star with a quiet center mark.
+   Concave-edged so it reads as "intelligence / north star", not a chat icon. */
+const IconAtlas = ({ className }: IconProps) => (
+  <svg
+    viewBox="0 0 24 24"
+    className={className}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M12 3 L13.05 10.95 L21 12 L13.05 13.05 L12 21 L10.95 13.05 L3 12 L10.95 10.95 Z" />
+    <circle cx="12" cy="12" r="0.85" fill="currentColor" stroke="none" />
   </svg>
 );
 
@@ -141,23 +159,32 @@ type NavItem = {
   label: string;
   icon: (p: IconProps) => ReactNode;
   badge?: string;
+  kbd?: string;
 };
 
 const PRIMARY_NAV: NavItem[] = [
   { id: "home", label: "Home", icon: IconHome },
+  { id: "ask", label: "Atlas", icon: IconAtlas, kbd: "J" },
   { id: "recent", label: "Recent", icon: IconClock, badge: "24" },
   { id: "collections", label: "Collections", icon: IconCollections, badge: "12" },
   { id: "shared", label: "Shared", icon: IconShared },
+];
+
+// Trash sits below a divider — separation between "primary surfaces" and
+// recovery-only views feels more archival than a flat six-item list.
+const SECONDARY_NAV: NavItem[] = [
   { id: "trash", label: "Trash", icon: IconTrash },
 ];
 
 function NavRow({
   item,
   active,
+  collapsed,
   onClick,
 }: {
   item: NavItem;
   active: boolean;
+  collapsed: boolean;
   onClick: () => void;
 }) {
   const Icon = item.icon;
@@ -165,14 +192,17 @@ function NavRow({
     <button
       type="button"
       onClick={onClick}
+      title={collapsed ? item.label : undefined}
+      aria-label={item.label}
       className={cn(
-        "group relative flex h-[38px] w-full items-center gap-3 rounded-md px-3 outline-none",
+        "group relative flex h-[38px] w-full items-center rounded-md outline-none",
         "font-body text-[14.5px] font-medium tracking-[-0.005em]",
         "transition-colors duration-200",
         active
           ? "bg-card text-heading"
           : "text-fg hover:bg-card/70 hover:text-heading",
         "focus-visible:ring-2 focus-visible:ring-accent/40",
+        collapsed ? "justify-center px-0" : "gap-3 px-3",
       )}
     >
       {/* Active rail — sage edge mark, never a fill */}
@@ -190,16 +220,30 @@ function NavRow({
           active ? "text-heading" : "text-muted group-hover:text-fg",
         )}
       />
-      <span className="flex-1 text-left">{item.label}</span>
-      {item.badge && (
-        <span
-          className={cn(
-            "font-mono text-[11.5px] tabular-nums leading-none",
-            active ? "text-fg" : "text-muted",
+      {!collapsed && (
+        <>
+          <span className="flex-1 truncate text-left">{item.label}</span>
+          {item.badge && (
+            <span
+              className={cn(
+                "font-mono text-[11.5px] tabular-nums leading-none",
+                active ? "text-fg" : "text-muted",
+              )}
+            >
+              {item.badge}
+            </span>
           )}
-        >
-          {item.badge}
-        </span>
+          {item.kbd && (
+            <kbd
+              className={cn(
+                "rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10.5px] tracking-tight",
+                active ? "text-fg" : "text-muted",
+              )}
+            >
+              {item.kbd}
+            </kbd>
+          )}
+        </>
       )}
     </button>
   );
@@ -571,6 +615,10 @@ function UserPill({ name, email }: { name: string; email: string }) {
 /* -------------------------------------------------------------------------- */
 /* Sidebar                                                                     */
 /* -------------------------------------------------------------------------- */
+export const SIDEBAR_WIDTH = 256;
+export const SIDEBAR_WIDTH_COLLAPSED = 64;
+export const SIDEBAR_WIDTH_MOBILE = 280;
+
 export function Sidebar({
   active,
   onNavigate,
@@ -579,6 +627,10 @@ export function Sidebar({
   onPickFolder,
   onCreateCollection,
   user,
+  collapsed = false,
+  onToggleCollapse,
+  mobileOpen = false,
+  onMobileClose,
 }: {
   active: string;
   onNavigate: (id: string) => void;
@@ -587,88 +639,255 @@ export function Sidebar({
   onPickFolder: (files: File[]) => void;
   onCreateCollection: () => void;
   user: { name: string; email: string };
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
+  const isMobile = useIsMobile();
+  // On mobile (drawer mode) we never want icon-only content even if the user
+  // had the sidebar collapsed on desktop — the drawer is 280px wide and labels
+  // should be visible. `effectiveCollapsed` is what every render below uses.
+  const effectiveCollapsed = isMobile ? false : collapsed;
+
+  // Wrap nav callback so taps in the mobile drawer auto-dismiss it.
+  const handleNavigate = (id: string) => {
+    onNavigate(id);
+    onMobileClose?.();
+  };
 
   return (
-    <motion.aside
-      initial={reduceMotion ? false : { opacity: 0, x: -8 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.5, ease: EASE }}
-      className={cn(
-        "fixed left-0 top-0 z-30 hidden h-screen w-[256px] flex-col md:flex",
-        "border-r border-line bg-surface",
-      )}
-    >
-      {/* Brand row */}
-      <div className="flex h-[60px] items-center px-5">
-        <Wordmark />
+    <>
+      {/* Mobile backdrop — visible only when drawer is open on small screens. */}
+      <div
+        onClick={onMobileClose}
+        aria-hidden
+        className={cn(
+          "md:hidden fixed inset-0 z-40 bg-bg/60 backdrop-blur-sm",
+          "transition-opacity duration-250 ease-out",
+          mobileOpen
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none",
+        )}
+      />
+
+      <motion.aside
+        initial={reduceMotion ? false : { opacity: 0, x: -8 }}
+        animate={{
+          opacity: 1,
+          x: 0,
+          width: effectiveCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH,
+        }}
+        transition={{
+          opacity: { duration: 0.5, ease: EASE },
+          x: { duration: 0.5, ease: EASE },
+          width: { duration: 0.32, ease: EASE },
+        }}
+        className={cn(
+          // Desktop: fixed column always visible at z-30.
+          // Mobile: same fixed column but slides off-screen when drawer closed
+          //         and lifts to z-50 above the backdrop when open.
+          "fixed left-0 top-0 flex h-screen flex-col",
+          "border-r border-line bg-surface",
+          "md:z-30 md:flex",
+          mobileOpen ? "max-md:z-50" : "max-md:z-30",
+          "max-md:transition-transform max-md:duration-300 max-md:ease-out",
+          mobileOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full",
+          // Force expanded width on mobile (no icon-only mode in the drawer).
+          "max-md:!w-[280px]",
+        )}
+        style={{ width: effectiveCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH }}
+      >
+      {/* Brand row + collapse toggle */}
+      <div
+        className={cn(
+          "flex h-[60px] items-center",
+          effectiveCollapsed ? "justify-center px-0" : "justify-between px-5",
+        )}
+      >
+        {!effectiveCollapsed && <Wordmark />}
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={cn(
+              "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
+              "text-muted transition-colors duration-150",
+              "hover:bg-card hover:text-heading",
+              "focus-visible:ring-2 focus-visible:ring-accent/40",
+            )}
+          >
+            <motion.svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.7}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              animate={{ rotate: effectiveCollapsed ? 180 : 0 }}
+              transition={{ duration: 0.22, ease: EASE }}
+            >
+              <path d="M14 6l-6 6 6 6" />
+            </motion.svg>
+          </button>
+        )}
       </div>
 
       {/* Header cluster: Search + New */}
-      <div className="flex flex-col gap-2 px-3 pb-4">
-        <button
-          type="button"
-          onClick={onOpenPalette}
-          className={cn(
-            "group flex h-10 w-full items-center gap-2.5 rounded-lg px-3 outline-none",
-            "border border-line bg-card/60",
-            "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-            "focus-visible:ring-2 focus-visible:ring-accent/40",
-          )}
-        >
-          <Search size={15} strokeWidth={1.7} className="text-muted" />
-          <span className="flex-1 text-left font-body text-[13.5px] tracking-[-0.003em] text-fg">
-            Search files
-          </span>
-          <span className="inline-flex items-center gap-0.5">
-            <kbd className="rounded border border-line bg-surface px-1.5 py-px font-mono text-[10.5px] tracking-tight text-muted">
-              ⌘
-            </kbd>
-            <kbd className="rounded border border-line bg-surface px-1.5 py-px font-mono text-[10.5px] tracking-tight text-muted">
-              K
-            </kbd>
-          </span>
-        </button>
+      <div
+        className={cn(
+          "flex flex-col gap-2 pb-4",
+          effectiveCollapsed ? "items-center px-2" : "px-3",
+        )}
+      >
+        {effectiveCollapsed ? (
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            aria-label="Search files"
+            title="Search files (⌘K)"
+            className={cn(
+              "inline-grid h-10 w-10 place-items-center rounded-lg outline-none",
+              "border border-line bg-card/60",
+              "transition-colors duration-200 hover:border-line-strong hover:bg-card",
+              "focus-visible:ring-2 focus-visible:ring-accent/40",
+            )}
+          >
+            <Search size={15} strokeWidth={1.7} className="text-muted" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            className={cn(
+              "group flex h-10 w-full items-center gap-2.5 rounded-lg px-3 outline-none",
+              "border border-line bg-card/60",
+              "transition-colors duration-200 hover:border-line-strong hover:bg-card",
+              "focus-visible:ring-2 focus-visible:ring-accent/40",
+            )}
+          >
+            <Search size={15} strokeWidth={1.7} className="text-muted" />
+            <span className="flex-1 truncate text-left font-body text-[13.5px] tracking-[-0.003em] text-fg">
+              Search files
+            </span>
+            <span className="inline-flex items-center gap-0.5">
+              <kbd className="rounded border border-line bg-surface px-1.5 py-px font-mono text-[10.5px] tracking-tight text-muted">
+                ⌘
+              </kbd>
+              <kbd className="rounded border border-line bg-surface px-1.5 py-px font-mono text-[10.5px] tracking-tight text-muted">
+                K
+              </kbd>
+            </span>
+          </button>
+        )}
 
-        <NewButton
-          onPickFiles={onPickFiles}
-          onPickFolder={onPickFolder}
-          onCreateCollection={onCreateCollection}
-        />
+        {effectiveCollapsed ? (
+          <button
+            type="button"
+            onClick={() => onCreateCollection()}
+            aria-label="New (open from expanded sidebar)"
+            title="Expand to use + New"
+            className={cn(
+              "inline-grid h-10 w-10 place-items-center rounded-lg outline-none",
+              "border border-line bg-surface",
+              "transition-colors duration-200 hover:border-line-strong hover:bg-card",
+              "focus-visible:ring-2 focus-visible:ring-accent/40",
+            )}
+          >
+            <span
+              aria-hidden
+              className="grid h-[20px] w-[20px] place-items-center rounded-md bg-accent text-accent-on"
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </span>
+          </button>
+        ) : (
+          <NewButton
+            onPickFiles={onPickFiles}
+            onPickFolder={onPickFolder}
+            onCreateCollection={onCreateCollection}
+          />
+        )}
       </div>
 
-      {/* Primary nav — five items, no sub-sections */}
-      <nav aria-label="Sidebar navigation" className="flex-1 overflow-y-auto px-2 pb-4">
+      {/* Primary nav — Home → Atlas → Recent → Collections → Shared, then
+          a hairline divider, then Trash as the only secondary item. */}
+      <nav
+        aria-label="Sidebar navigation"
+        className={cn(
+          "flex-1 overflow-y-auto pb-4",
+          effectiveCollapsed ? "px-2" : "px-2",
+        )}
+      >
         <div className="flex flex-col gap-0.5">
           {PRIMARY_NAV.map((item) => (
             <NavRow
               key={item.id}
               item={item}
               active={active === item.id}
-              onClick={() => onNavigate(item.id)}
+              collapsed={effectiveCollapsed}
+              onClick={() => handleNavigate(item.id)}
+            />
+          ))}
+        </div>
+        <div aria-hidden className="my-3 mx-3 h-px bg-line/60" />
+        <div className="flex flex-col gap-0.5">
+          {SECONDARY_NAV.map((item) => (
+            <NavRow
+              key={item.id}
+              item={item}
+              active={active === item.id}
+              collapsed={effectiveCollapsed}
+              onClick={() => handleNavigate(item.id)}
             />
           ))}
         </div>
       </nav>
 
       {/* Footer — storage gauge → settings → user pill */}
-      <div className="flex flex-col gap-1 border-t border-line/70 px-3 py-3">
-        <StorageGauge />
+      <div
+        className={cn(
+          "flex flex-col gap-1 border-t border-line/70 py-3",
+          effectiveCollapsed ? "px-2" : "px-3",
+        )}
+      >
+        {!effectiveCollapsed && <StorageGauge />}
 
         <div className="mt-1">
           <NavRow
             item={{ id: "settings", label: "Settings", icon: IconSettings }}
             active={active === "settings"}
-            onClick={() => onNavigate("settings")}
+            collapsed={effectiveCollapsed}
+            onClick={() => handleNavigate("settings")}
           />
         </div>
 
-        <div className="mt-1 -mx-1">
-          <UserPill name={user.name} email={user.email} />
-        </div>
+        {!effectiveCollapsed && (
+          <div className="mt-1 -mx-1">
+            <UserPill name={user.name} email={user.email} />
+          </div>
+        )}
+        {effectiveCollapsed && (
+          <div className="mt-1 grid place-items-center">
+            <span
+              aria-hidden
+              className="grid h-8 w-8 place-items-center rounded-full bg-accent-subtle font-heading text-[13px] font-semibold text-accent"
+              title={user.name}
+            >
+              {(user.name || user.email || "?").trim().charAt(0).toUpperCase()}
+            </span>
+          </div>
+        )}
       </div>
     </motion.aside>
+    </>
   );
 }
 

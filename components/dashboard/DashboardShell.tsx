@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch, type BackendFile } from "@/lib/api";
 import { sha256Hex } from "@/lib/sha256";
-import { Sidebar } from "./Sidebar";
+import { useLocalStorageState } from "@/lib/use-local-storage-state";
+import { Sidebar, SIDEBAR_WIDTH, SIDEBAR_WIDTH_COLLAPSED } from "./Sidebar";
 import { SearchHero } from "./SearchHero";
 import { AISuggestions } from "./AISuggestions";
 import { FileBrowser } from "./FileBrowser";
@@ -245,9 +247,11 @@ function useUploadLifecycle({
 function TopBar({
   active,
   onUpload,
+  onOpenMobileMenu,
 }: {
   active: string;
   onUpload: () => void;
+  onOpenMobileMenu?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
 
@@ -264,10 +268,27 @@ function TopBar({
       className={cn(
         "sticky top-0 z-20 flex h-[60px] items-center justify-between gap-3",
         "border-b border-line/70 bg-bg/85 backdrop-blur-xl",
-        "px-8 md:px-12",
+        "px-4 sm:px-8 md:px-12",
       )}
     >
       <div className="flex items-center gap-2.5">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open menu"
+            className={cn(
+              "md:hidden inline-grid h-9 w-9 place-items-center rounded-md outline-none",
+              "text-fg transition-colors duration-150",
+              "hover:bg-card hover:text-heading",
+              "focus-visible:ring-2 focus-visible:ring-accent/40",
+            )}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+        )}
         <span className="font-mono text-[12px] uppercase tracking-[0.2em] text-muted">
           Workspace
         </span>
@@ -314,7 +335,7 @@ function TopBar({
           whileTap={reduceMotion ? undefined : { y: 0, scale: 0.985 }}
           transition={{ duration: 0.18, ease: EASE }}
           className={cn(
-            "ml-1 inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 outline-none",
+            "inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 outline-none",
             "font-body text-[13.5px] font-medium tracking-[-0.005em] text-accent-on",
             "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16),0_6px_14px_-6px_rgba(0,0,0,0.22)]",
             "transition-[background-color,box-shadow] duration-200 hover:bg-accent-hover",
@@ -430,11 +451,17 @@ export function DashboardShell({
   user: { name: string; email: string; firstName: string };
   initialFiles: FileItem[];
 }) {
+  const router = useRouter();
   const [active, setActive] = useState("home");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteSeed, setPaletteSeed] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorageState(
+    "arkive.sidebar.collapsed",
+    false,
+  );
+  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
   const [userCollections, setUserCollections] = useState<Collection[]>([]);
   const [files, setFiles] = useState<FileItem[]>(initialFiles);
 
@@ -467,12 +494,17 @@ export function DashboardShell({
     setUserCollections((prev) => [next, ...prev]);
   }, []);
 
-  // Global ⌘K / Ctrl+K shortcut
+  // Global ⌘K / Ctrl+K (search) + ⌘J / Ctrl+J (Ask Arkive page) shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        router.push("/dashboard/ask");
         return;
       }
       if (e.key === "/" && !paletteOpen && !uploadOpen && !collectionOpen) {
@@ -486,7 +518,7 @@ export function DashboardShell({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [paletteOpen, uploadOpen, collectionOpen]);
+  }, [paletteOpen, uploadOpen, collectionOpen, router]);
 
   const hasActiveUploads = useMemo(
     () => uploads.some((u) => u.stage !== "ready"),
@@ -497,16 +529,35 @@ export function DashboardShell({
     <div className="min-h-screen bg-bg">
       <Sidebar
         active={active}
-        onNavigate={setActive}
+        onNavigate={(id) => {
+          if (id === "ask") {
+            router.push("/dashboard/ask");
+            return;
+          }
+          setActive(id);
+        }}
         onOpenPalette={() => openPalette()}
         onPickFiles={addFiles}
         onPickFolder={addFiles}
         onCreateCollection={() => setCollectionOpen(true)}
         user={{ name: user.name, email: user.email }}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        mobileOpen={sidebarMobileOpen}
+        onMobileClose={() => setSidebarMobileOpen(false)}
       />
 
-      <main className="min-h-screen md:ml-[256px]">
-        <TopBar active={active} onUpload={() => setUploadOpen(true)} />
+      <main
+        className={cn(
+          "min-h-screen transition-[margin-left] duration-300 ease-out",
+          sidebarCollapsed ? "md:ml-[64px]" : "md:ml-[256px]",
+        )}
+      >
+        <TopBar
+          active={active}
+          onUpload={() => setUploadOpen(true)}
+          onOpenMobileMenu={() => setSidebarMobileOpen(true)}
+        />
 
         <div className="mx-auto w-full max-w-[1180px] px-8 pb-32 pt-12 md:px-12 md:pt-16">
           <SearchHero
@@ -529,6 +580,17 @@ export function DashboardShell({
         open={paletteOpen}
         initialQuery={paletteSeed}
         onClose={() => setPaletteOpen(false)}
+        onSelect={(result) => {
+          if (result.kind === "action" && result.id === "a-ask") {
+            router.push("/dashboard/ask");
+          }
+          if (result.kind === "action" && result.id === "a-upload") {
+            setUploadOpen(true);
+          }
+          if (result.kind === "action" && result.id === "a-new-collection") {
+            setCollectionOpen(true);
+          }
+        }}
       />
 
       <UploadSheet

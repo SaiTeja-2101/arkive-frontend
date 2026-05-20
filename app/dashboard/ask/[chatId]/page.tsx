@@ -1,0 +1,73 @@
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { serverApiFetch } from "@/lib/server-api";
+import { ChatThread, type ChatMessage } from "@/components/dashboard/ChatThread";
+import { buildPromptSuggestions } from "@/lib/prompt-suggestions";
+
+export const dynamic = "force-dynamic";
+
+type ChatDetail = {
+  chat: {
+    id: string;
+    title: string;
+    createdAt: string;
+    lastMessageAt: string;
+  };
+  messages: ChatMessage[];
+};
+
+type FilesBody = {
+  files: Array<{
+    id: string;
+    name: string;
+    createdAt: string;
+  }>;
+};
+
+export default async function ChatPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ chatId: string }>;
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { chatId } = await params;
+  const { q } = await searchParams;
+
+  const supabase = await createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) notFound();
+
+  let detail: ChatDetail;
+  try {
+    detail = await serverApiFetch<ChatDetail>(
+      `/api/chats/${chatId}`,
+      session.access_token,
+    );
+  } catch {
+    notFound();
+  }
+
+  let suggestions: string[] = buildPromptSuggestions([]);
+  try {
+    const filesBody = await serverApiFetch<FilesBody>(
+      "/api/files",
+      session.access_token,
+    );
+    suggestions = buildPromptSuggestions(filesBody.files ?? []);
+  } catch {
+    // keep generic
+  }
+
+  return (
+    <ChatThread
+      chatId={detail.chat.id}
+      title={detail.chat.title}
+      initialMessages={detail.messages}
+      initialQuestion={q ?? null}
+      suggestions={suggestions}
+    />
+  );
+}

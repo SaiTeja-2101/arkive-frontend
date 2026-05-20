@@ -1,0 +1,130 @@
+"use client";
+
+import { createContext, useCallback, useContext, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Sidebar } from "./Sidebar";
+import { ChatHistoryPane } from "./ChatHistoryPane";
+import { useLocalStorageState } from "@/lib/use-local-storage-state";
+import { cn } from "@/lib/utils";
+
+/* -------------------------------------------------------------------------- */
+/* Mobile drawer coordination — ChatThread / EmptyAsk read this context to    */
+/* render hamburger + chats buttons in their title bars and to open the right */
+/* drawer on tap. Only present inside AskShell.                               */
+/* -------------------------------------------------------------------------- */
+type AskMobileContext = {
+  openSidebar: () => void;
+  openHistory: () => void;
+};
+const askMobileCtx = createContext<AskMobileContext | null>(null);
+export function useAskMobile(): AskMobileContext | null {
+  return useContext(askMobileCtx);
+}
+
+export type ChatSummary = {
+  id: string;
+  title: string;
+  createdAt: string;
+  lastMessageAt: string;
+  messageCount: number;
+  preview?: string | null;
+};
+
+/* -------------------------------------------------------------------------- */
+/* AskShell — outer chrome for /dashboard/ask/*                                */
+/*                                                                             */
+/* Three columns:                                                              */
+/*   [ Sidebar 256 ]  [ ChatHistoryPane 300 ]  [ children — flex ]             */
+/*                                                                             */
+/* Sidebar's "+ New" + palette + non-ask nav clicks route back to /dashboard   */
+/* so the experience stays consistent without duplicating upload state here.   */
+/* -------------------------------------------------------------------------- */
+
+export function AskShell({
+  user,
+  initialChats,
+  children,
+}: {
+  user: { name: string; email: string };
+  initialChats: ChatSummary[];
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorageState(
+    "arkive.sidebar.collapsed",
+    false,
+  );
+  const [historyCollapsed, setHistoryCollapsed] = useLocalStorageState(
+    "arkive.history.collapsed",
+    false,
+  );
+
+  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
+  const [historyMobileOpen, setHistoryMobileOpen] = useState(false);
+
+  // Only one drawer open at a time — opening one closes the other.
+  const openSidebar = useCallback(() => {
+    setHistoryMobileOpen(false);
+    setSidebarMobileOpen(true);
+  }, []);
+  const openHistory = useCallback(() => {
+    setSidebarMobileOpen(false);
+    setHistoryMobileOpen(true);
+  }, []);
+
+  const goHome = useCallback(() => router.push("/dashboard"), [router]);
+
+  // Sidebar's pick callbacks supply a File[]; we ignore them and just route
+  // home — uploads from /ask aren't supported in this revision.
+  const goHomeIgnoreFiles = useCallback(
+    (_files: File[]) => router.push("/dashboard"),
+    [router],
+  );
+
+  const onNavigate = useCallback(
+    (id: string) => {
+      if (id === "ask") return; // already here
+      router.push("/dashboard");
+    },
+    [router],
+  );
+
+  return (
+    <askMobileCtx.Provider value={{ openSidebar, openHistory }}>
+      <div className="min-h-screen bg-bg">
+        <Sidebar
+          active="ask"
+          onNavigate={onNavigate}
+          onOpenPalette={goHome}
+          onPickFiles={goHomeIgnoreFiles}
+          onPickFolder={goHomeIgnoreFiles}
+          onCreateCollection={goHome}
+          user={user}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+          mobileOpen={sidebarMobileOpen}
+          onMobileClose={() => setSidebarMobileOpen(false)}
+        />
+
+        <div
+          className={cn(
+            "flex transition-[margin-left] duration-300 ease-out",
+            sidebarCollapsed ? "md:ml-[64px]" : "md:ml-[256px]",
+          )}
+        >
+          <ChatHistoryPane
+            initialChats={initialChats}
+            collapsed={historyCollapsed}
+            onToggleCollapse={() => setHistoryCollapsed((v) => !v)}
+            mobileOpen={historyMobileOpen}
+            onMobileClose={() => setHistoryMobileOpen(false)}
+          />
+          <main className="min-h-screen flex-1 bg-bg md:border-l md:border-line/70">
+            {children}
+          </main>
+        </div>
+      </div>
+    </askMobileCtx.Provider>
+  );
+}
