@@ -13,7 +13,6 @@ const NAV_LINKS = [
   { label: "Features", href: "#features" },
   { label: "How it works", href: "#how-it-works" },
   { label: "Pricing", href: "#pricing" },
-  { label: "Blog", href: "#blog" },
 ] as const;
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
@@ -158,13 +157,21 @@ function OpenAppButton({
       >
         <span
           aria-hidden
-          className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-accent-on/15 font-heading text-[12px] font-semibold text-accent-on"
+          className="relative grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-accent-on/15 font-heading text-[12px] font-semibold text-accent-on"
         >
-          {avatarUrl ? (
+          {/* Initial sits underneath; a failed avatar hides the <img> to reveal it. */}
+          {initial}
+          {avatarUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            initial
+            <img
+              src={avatarUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
           )}
         </span>
         Open Arkive

@@ -89,18 +89,21 @@ function ProfileCard() {
   return (
     <Card eyebrow="Profile" title="Account" description="Synced from your Google sign-in.">
       <div className="flex items-center gap-4">
-        {user.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={user.avatarUrl}
-            alt=""
-            className="h-14 w-14 shrink-0 rounded-full border border-line object-cover"
-          />
-        ) : (
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-accent-subtle font-heading text-[20px] font-semibold text-accent">
-            {initial}
-          </span>
-        )}
+        <span className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-accent-subtle font-heading text-[20px] font-semibold text-accent">
+          {initial}
+          {user.avatarUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.avatarUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+          )}
+        </span>
         <div className="min-w-0">
           <p className="truncate font-heading text-[16px] font-semibold tracking-[-0.01em] text-heading">
             {user.name}

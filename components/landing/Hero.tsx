@@ -238,7 +238,7 @@ export function Hero() {
             </motion.div>
 
             <motion.a
-              href="#demo"
+              href="#how-it-works"
               whileHover={reduceMotion ? undefined : { scale: 1.02 }}
               whileTap={reduceMotion ? undefined : { scale: 0.98 }}
               transition={{ duration: 0.15, ease: EASE }}
@@ -255,7 +255,7 @@ export function Hero() {
               >
                 <Play size={9} strokeWidth={0} fill="currentColor" />
               </span>
-              Watch demo
+              See how it works
             </motion.a>
           </motion.div>
 
