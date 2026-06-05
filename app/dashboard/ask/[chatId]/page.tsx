@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { serverApiFetch } from "@/lib/server-api";
 import { ChatThread, type ChatMessage } from "@/components/dashboard/ChatThread";
@@ -38,7 +38,9 @@ export default async function ChatPage({
   const {
     data: { session },
   } = await supabase.auth.getSession();
-  if (!session?.access_token) notFound();
+  // A transient missing session or a failed chat fetch should land on the
+  // friendly empty Ask screen — never a hard "page not found".
+  if (!session?.access_token) redirect("/dashboard/ask");
 
   let detail: ChatDetail;
   try {
@@ -47,7 +49,7 @@ export default async function ChatPage({
       session.access_token,
     );
   } catch {
-    notFound();
+    redirect("/dashboard/ask");
   }
 
   let suggestions: string[] = buildPromptSuggestions([]);

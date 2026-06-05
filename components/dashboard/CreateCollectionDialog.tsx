@@ -18,10 +18,13 @@ export function CreateCollectionDialog({
   open,
   onClose,
   onCreate,
+  subfolder = false,
 }: {
   open: boolean;
   onClose: () => void;
   onCreate: (name: string) => void;
+  /** When true, the dialog is creating a nested folder, not a top-level collection. */
+  subfolder?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const [name, setName] = useState("");
@@ -86,13 +89,15 @@ export function CreateCollectionDialog({
             >
               <div className="px-6 pt-6">
                 <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
-                  New collection
+                  {subfolder ? "New folder" : "New collection"}
                 </p>
                 <h2 className="mt-2 font-heading text-[20px] font-semibold tracking-[-0.018em] text-heading">
-                  Name your collection
+                  {subfolder ? "Name your folder" : "Name your collection"}
                 </h2>
                 <p className="mt-1.5 font-body text-[13.5px] text-muted">
-                  Files will be grouped by theme — you can rename or merge anytime.
+                  {subfolder
+                    ? "It'll live inside the folder you're in. You can rename or move it anytime."
+                    : "A place to group files by hand — you can rename or delete it anytime."}
                 </p>
               </div>
 
@@ -162,7 +167,7 @@ export function CreateCollectionDialog({
                     "disabled:opacity-50",
                   )}
                 >
-                  Create collection
+                  {subfolder ? "Create folder" : "Create collection"}
                 </button>
               </div>
             </motion.form>

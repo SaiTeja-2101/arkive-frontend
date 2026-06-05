@@ -50,7 +50,7 @@ export function SearchHero({
         </h1>
         <p className="mt-4 max-w-[580px] font-body text-[16px] leading-[1.65] text-fg">
           Ten thousand files, organized so quietly you forget they&apos;re here.
-          Ask in plain language — Arkive will find the rest.
+          Ask in plain language, Arkive will find the rest.
         </p>
       </motion.div>
 

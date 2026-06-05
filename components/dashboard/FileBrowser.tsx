@@ -9,13 +9,67 @@ import {
 } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
-  COLLECTIONS,
   PROCESSING_LABELS,
   type Collection,
   type FileItem,
   type FileKind,
   type UploadJob,
 } from "./data";
+import type { BackendCollectionSummary } from "@/lib/api";
+import { SelectCheck } from "./FileSelection";
+
+const COLLECTION_HINTS: Record<string, string> = {
+  resumes: "CVs, resumes, cover letters",
+  invoices: "bills, receipts, statements",
+  notes: "class & study notes",
+  papers: "essays, articles, research",
+  screenshots: "photos, screenshots, figures",
+  contracts: "agreements & legal docs",
+  code: "source code & READMEs",
+  other: "everything else",
+};
+
+// All 8 auto-categories in the order we want to display them when populated
+// counts are tied. Non-empty collections still sort to the front by count.
+const ALL_AUTO_SLUGS: Array<{ slug: string; name: string }> = [
+  { slug: "resumes", name: "Resumes" },
+  { slug: "notes", name: "Notes" },
+  { slug: "papers", name: "Papers" },
+  { slug: "invoices", name: "Invoices" },
+  { slug: "code", name: "Code" },
+  { slug: "contracts", name: "Contracts" },
+  { slug: "screenshots", name: "Images" },
+  { slug: "other", name: "Other" },
+];
+
+function relativeUpdated(iso: string | null): string {
+  if (!iso) return "no files yet";
+  const diff = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(diff / 60_000);
+  if (min < 1) return "just now";
+  if (min < 60) return `updated ${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `updated ${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `updated ${day}d ago`;
+  const wk = Math.floor(day / 7);
+  if (wk < 5) return `updated ${wk}w ago`;
+  return "updated long ago";
+}
+
+function backendToUiCollection(c: BackendCollectionSummary): Collection {
+  return {
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    fileCount: c.fileCount,
+    // We don't aggregate file sizes per collection in v1; the tile copes when
+    // size is an empty string (see rendering below).
+    size: "",
+    updated: relativeUpdated(c.lastGrowAt),
+    hint: COLLECTION_HINTS[c.slug] ?? (c.kind === "auto" ? "auto-detected" : "manual"),
+  };
+}
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -34,7 +88,33 @@ const KIND_TONE: Record<FileKind, string> = {
   XLSX: "text-fg",
 };
 
-function FileTile({ kind, size = 40 }: { kind: FileKind; size?: number }) {
+export function FileTile({
+  kind,
+  size = 40,
+  thumbUrl,
+}: {
+  kind: FileKind;
+  size?: number;
+  /** When set (image files), render the real thumbnail instead of the kind chip. */
+  thumbUrl?: string | null;
+}) {
+  if (thumbUrl) {
+    return (
+      <span
+        aria-hidden
+        className="block shrink-0 overflow-hidden rounded-md border border-line bg-card"
+        style={{ width: size, height: size }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={thumbUrl}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover"
+        />
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden
@@ -88,43 +168,53 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
 /* -------------------------------------------------------------------------- */
 /* Hover actions                                                               */
 /* -------------------------------------------------------------------------- */
-const ROW_ACTIONS = [
-  { k: "open", label: "Open", d: "M5 12h14M13 6l6 6-6 6" },
-  {
-    k: "share",
-    label: "Share",
-    d: "M4 12v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6 M16 6l-4-4-4 4 M12 2v14",
-  },
-  { k: "more", label: "More", d: "M5 12h.01M12 12h.01M19 12h.01" },
-] as const;
+function HoverActions({
+  onOpen,
+  onDownload,
+}: {
+  onOpen: () => void;
+  onDownload: () => void;
+}) {
+  const actions = [
+    { k: "open", label: "Open", d: "M5 12h14M13 6l6 6-6 6", fn: onOpen },
+    {
+      k: "download",
+      label: "Download",
+      d: "M12 4v10m0 0l-4-4m4 4l4-4M5 20h14",
+      fn: onDownload,
+    },
+  ] as const;
 
-function HoverActions() {
   return (
     <div
       className={cn(
-        "ml-2 hidden shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-200",
-        "group-hover:opacity-100 group-focus-within:opacity-100 md:inline-flex",
+        // Always visible on desktop (was hover-only) — these are primary
+        // affordances, not easter eggs.
+        "ml-2 hidden shrink-0 items-center gap-1 md:inline-flex",
       )}
     >
-      {ROW_ACTIONS.map((a) => (
+      {actions.map((a) => (
         <button
           key={a.k}
           type="button"
           aria-label={a.label}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            a.fn();
+          }}
           className={cn(
-            "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
-            "text-muted transition-colors duration-200",
-            "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
+            "inline-grid h-9 w-9 place-items-center rounded-lg outline-none",
+            "border border-transparent text-muted transition-colors duration-200",
+            "hover:border-line hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
           )}
         >
           <svg
             viewBox="0 0 24 24"
-            width="14"
-            height="14"
+            width="18"
+            height="18"
             fill="none"
             stroke="currentColor"
-            strokeWidth={1.6}
+            strokeWidth={1.8}
             strokeLinecap="round"
             strokeLinejoin="round"
           >
@@ -139,26 +229,60 @@ function HoverActions() {
 /* -------------------------------------------------------------------------- */
 /* Static file row                                                             */
 /* -------------------------------------------------------------------------- */
-function FileRow({ file }: { file: FileItem }) {
+export function FileRow({
+  file,
+  onOpen,
+  onDownload,
+  selected,
+  selectionActive,
+  onToggleSelect,
+}: {
+  file: FileItem;
+  onOpen: () => void;
+  onDownload: () => void;
+  /** Selection wiring (multi-select). When `onToggleSelect` is set, the row is selectable. */
+  selected?: boolean;
+  selectionActive?: boolean;
+  onToggleSelect?: () => void;
+}) {
+  const selectable = Boolean(onToggleSelect);
+  const handleClick = () => {
+    if (selectable && selectionActive) onToggleSelect!();
+    else onOpen();
+  };
   return (
     <li className="group">
       <div
         role="button"
         tabIndex={0}
         aria-label={`Open ${file.name}`}
+        onClick={handleClick}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            (e.currentTarget as HTMLElement).click();
+            handleClick();
           }
         }}
         className={cn(
           "flex w-full cursor-pointer items-center gap-4 rounded-lg px-2.5 py-3 text-left outline-none",
           "transition-colors duration-200",
           "hover:bg-card focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-accent/40",
+          selected && "bg-accent-subtle/25",
         )}
       >
-        <FileTile kind={file.kind} />
+        {selectable && (
+          <div
+            className={cn(
+              "transition-opacity duration-150",
+              selected || selectionActive
+                ? "opacity-100"
+                : "opacity-0 group-hover:opacity-100",
+            )}
+          >
+            <SelectCheck checked={Boolean(selected)} onToggle={onToggleSelect!} />
+          </div>
+        )}
+        <FileTile kind={file.kind} thumbUrl={file.thumbUrl} />
 
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
@@ -199,7 +323,7 @@ function FileRow({ file }: { file: FileItem }) {
           {file.opened}
         </span>
 
-        <HoverActions />
+        <HoverActions onOpen={onOpen} onDownload={onDownload} />
       </div>
     </li>
   );
@@ -341,31 +465,73 @@ function UploadInlineRow({
 /* -------------------------------------------------------------------------- */
 /* Grid card                                                                   */
 /* -------------------------------------------------------------------------- */
-function FileCard({ file }: { file: FileItem }) {
+export function FileCard({
+  file,
+  onOpen,
+  selected,
+  selectionActive,
+  onToggleSelect,
+}: {
+  file: FileItem;
+  onOpen: () => void;
+  /** Selection wiring (multi-select). When `onToggleSelect` is set, the card is selectable. */
+  selected?: boolean;
+  selectionActive?: boolean;
+  onToggleSelect?: () => void;
+}) {
+  const selectable = Boolean(onToggleSelect);
+  const handleClick = () => {
+    if (selectable && selectionActive) onToggleSelect!();
+    else onOpen();
+  };
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={handleClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleClick();
+        }
+      }}
       className={cn(
-        "group relative flex flex-col gap-4 rounded-xl p-4 text-left outline-none",
-        "border border-line bg-surface",
+        // w-full + h-full + a min-height so every card fills its grid column
+        // and matches the tallest card in the row, footer pinned to the bottom.
+        "group relative flex h-full w-full min-h-[170px] cursor-pointer flex-col gap-4 rounded-xl p-4 text-left outline-none",
+        "border bg-surface",
         "transition-[border-color,background-color,transform] duration-200",
         "hover:-translate-y-[1px] hover:border-line-strong hover:bg-card/60",
         "focus-visible:ring-2 focus-visible:ring-accent/40",
+        selected ? "border-accent-border bg-accent-subtle/25" : "border-line",
       )}
     >
-      <div className="flex items-start justify-between">
-        <FileTile kind={file.kind} size={38} />
-        <span className="font-mono text-[12px] tabular-nums text-muted">
+      {selectable && (
+        <div
+          className={cn(
+            "absolute left-2.5 top-2.5 z-10 transition-opacity duration-150",
+            selected || selectionActive
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100",
+          )}
+        >
+          <SelectCheck checked={Boolean(selected)} onToggle={onToggleSelect!} />
+        </div>
+      )}
+      <div className="flex items-start justify-between gap-2">
+        <FileTile kind={file.kind} size={38} thumbUrl={file.thumbUrl} />
+        <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
           {file.size}
         </span>
       </div>
 
-      <div className="flex flex-col">
-        <span className="line-clamp-2 font-mono text-[13.5px] leading-[1.45] text-heading">
+      <div className="flex min-w-0 flex-col">
+        {/* break long, unspaced filenames so they never bleed past the card. */}
+        <span className="line-clamp-2 font-mono text-[13.5px] leading-[1.45] text-heading [overflow-wrap:anywhere]">
           {file.name}
         </span>
         {file.collection && (
-          <span className="mt-1.5 font-body text-[12.5px] text-muted">
+          <span className="mt-1.5 truncate font-body text-[12.5px] text-muted">
             {file.collection}
           </span>
         )}
@@ -381,7 +547,7 @@ function FileCard({ file }: { file: FileItem }) {
           </span>
         )}
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -461,12 +627,27 @@ export function FileBrowser({
   files = [],
   uploads = [],
   extraCollections = [],
+  realCollections,
   onCancelUpload,
+  onOpenFile,
+  onDownloadFile,
+  onOpenCollection,
+  onSeeAllCollections,
 }: {
   files?: FileItem[];
   uploads?: UploadJob[];
   extraCollections?: Collection[];
+  /** Real auto-collections from `/api/collections`. When non-empty, replaces the mock COLLECTIONS list. */
+  realCollections?: BackendCollectionSummary[];
   onCancelUpload?: (id: string) => void;
+  /** Open the file-detail modal for a row/card. */
+  onOpenFile?: (file: FileItem) => void;
+  /** Trigger a direct download of a file. */
+  onDownloadFile?: (file: FileItem) => void;
+  /** Open a collection's detail view. Only fired for real (non-placeholder) collections. */
+  onOpenCollection?: (collectionId: string) => void;
+  /** Jump to the full Collections destination. */
+  onSeeAllCollections?: () => void;
 }) {
   const [view, setView] = useState<View>("list");
   const reduceMotion = useReducedMotion();
@@ -493,19 +674,53 @@ export function FileBrowser({
   }, [uploads]);
 
   const baseFiles = view === "list" ? files.slice(0, 7) : files.slice(0, 8);
-  const mergedCollections = useMemo(
-    () => [...extraCollections, ...COLLECTIONS],
-    [extraCollections],
-  );
+  const mergedCollections = useMemo(() => {
+    // Always show all 8 known auto-categories so the section feels populated
+    // even when most of them are empty. Real counts overlay the placeholders.
+    // Non-empty ones float to the front, ordered by file count (desc).
+    const realMap = new Map(
+      (realCollections ?? [])
+        .filter((c) => c.kind === "auto")
+        .map((c) => [c.slug, c] as const),
+    );
+    const allEight: Collection[] = ALL_AUTO_SLUGS.map((known) => {
+      const real = realMap.get(known.slug);
+      if (real) return backendToUiCollection(real);
+      return {
+        id: `placeholder-${known.slug}`,
+        slug: known.slug,
+        name: known.name,
+        fileCount: 0,
+        size: "",
+        updated: "no files yet",
+        hint: COLLECTION_HINTS[known.slug] ?? "",
+      };
+    });
+    allEight.sort((a, b) => {
+      const aNonEmpty = a.fileCount > 0 ? 1 : 0;
+      const bNonEmpty = b.fileCount > 0 ? 1 : 0;
+      if (aNonEmpty !== bNonEmpty) return bNonEmpty - aNonEmpty;
+      return b.fileCount - a.fileCount;
+    });
+    return [...extraCollections, ...allEight];
+  }, [extraCollections, realCollections]);
 
   const handleCancel = onCancelUpload ?? (() => {});
+  const openFile = onOpenFile ?? (() => {});
+  const downloadFileItem = onDownloadFile ?? (() => {});
+  const isEmpty = files.length === 0 && sortedUploads.length === 0;
+
+  // Placeholder tiles (empty auto-categories we surface for completeness) have
+  // synthetic ids and no backing row — only real collections are clickable.
+  const canOpenCollection = (c: Collection) =>
+    Boolean(onOpenCollection) && !c.id.startsWith("placeholder-");
 
   return (
     <section className="mt-20">
       <div className="flex items-end justify-between gap-6">
         <div>
           <p className="font-mono text-[11.5px] uppercase tracking-[0.2em] text-muted">
-            Recently opened
+            Recent
           </p>
           <h2
             className={cn(
@@ -513,14 +728,36 @@ export function FileBrowser({
               "text-[20px] md:text-[22px]",
             )}
           >
-            From the past week,{" "}
+            From the past week, 
             <span className="font-serif font-normal italic text-accent">
-              roughly.
+              {"  "}roughly
             </span>
           </h2>
         </div>
         <ViewToggle view={view} onChange={setView} />
       </div>
+
+      {isEmpty && (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-xl border border-dashed border-line/80 px-6 py-14 text-center">
+          <span
+            aria-hidden
+            className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-card text-muted"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+              <path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z" />
+            </svg>
+          </span>
+          <p className="font-heading text-[17px] font-semibold tracking-[-0.012em] text-heading">
+            Nothing here{" "}
+            <span className="font-serif font-normal italic text-accent">yet.</span>
+          </p>
+          <p className="max-w-[340px] font-body text-[13.5px] leading-[1.55] text-muted">
+            Upload your first file and Arkive will read it, sort it, and make it
+            searchable — automatically.
+          </p>
+        </div>
+      )}
 
       <AnimatePresence initial={false} mode="wait">
         {view === "list" ? (
@@ -544,7 +781,11 @@ export function FileBrowser({
 
             {baseFiles.map((f) => (
               <motion.div key={f.id} variants={item}>
-                <FileRow file={f} />
+                <FileRow
+                  file={f}
+                  onOpen={() => openFile(f)}
+                  onDownload={() => downloadFileItem(f)}
+                />
               </motion.div>
             ))}
           </motion.ul>
@@ -563,8 +804,8 @@ export function FileBrowser({
               ))}
             </AnimatePresence>
             {baseFiles.map((f) => (
-              <motion.div key={f.id} variants={item}>
-                <FileCard file={f} />
+              <motion.div key={f.id} variants={item} className="h-full">
+                <FileCard file={f} onOpen={() => openFile(f)} />
               </motion.div>
             ))}
           </motion.div>
@@ -587,6 +828,7 @@ export function FileBrowser({
           </div>
           <button
             type="button"
+            onClick={onSeeAllCollections}
             className={cn(
               "font-body text-[13px] font-medium tracking-[-0.003em] text-muted outline-none",
               "transition-colors duration-200 hover:text-heading",
@@ -608,19 +850,25 @@ export function FileBrowser({
           className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
           <AnimatePresence initial={false}>
-            {mergedCollections.map((c) => (
+            {mergedCollections.map((c) => {
+              const clickable = canOpenCollection(c);
+              return (
               <motion.button
-                key={c.id}
+                key={c.slug ?? c.id}
                 type="button"
                 layout
                 variants={item}
-                whileHover={reduceMotion ? undefined : { y: -1 }}
+                disabled={!clickable}
+                onClick={clickable ? () => onOpenCollection!(c.id) : undefined}
+                whileHover={reduceMotion || !clickable ? undefined : { y: -1 }}
                 className={cn(
                   "group relative flex flex-col items-start rounded-xl p-4 text-left outline-none",
                   "border border-line bg-surface",
                   "transition-[border-color,background-color] duration-200",
-                  "hover:border-line-strong hover:bg-card/60",
                   "focus-visible:ring-2 focus-visible:ring-accent/40",
+                  clickable
+                    ? "cursor-pointer hover:border-line-strong hover:bg-card/60"
+                    : "cursor-default opacity-80",
                 )}
               >
                 {/* Stacked dot icon */}
@@ -639,14 +887,16 @@ export function FileBrowser({
 
                 <div className="mt-5 flex w-full items-center justify-between border-t border-line/60 pt-3">
                   <span className="font-mono text-[11.5px] tabular-nums text-muted">
-                    {c.fileCount} files · {c.size}
+                    {c.fileCount} file{c.fileCount === 1 ? "" : "s"}
+                    {c.size ? ` · ${c.size}` : ""}
                   </span>
                   <span className="font-mono text-[11.5px] text-muted">
                     {c.updated}
                   </span>
                 </div>
               </motion.button>
-            ))}
+              );
+            })}
           </AnimatePresence>
         </motion.div>
       </div>

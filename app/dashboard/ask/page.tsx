@@ -31,16 +31,21 @@ export default async function AskIndexPage() {
   let suggestions: string[] = buildPromptSuggestions([]);
 
   if (session?.access_token) {
+    // NOTE: redirect() works by throwing NEXT_REDIRECT, so it MUST live outside
+    // the try/catch below — a local catch would swallow it and the redirect
+    // would silently never happen. Capture the id inside the try, redirect after.
+    let firstChatId: string | null = null;
     try {
       const body = await serverApiFetch<ChatListBody>(
         "/api/chats",
         session.access_token,
       );
-      const first = body.chats?.[0];
-      if (first) redirect(`/dashboard/ask/${first.id}`);
+      firstChatId = body.chats?.[0]?.id ?? null;
     } catch {
       // fall through to empty state
     }
+
+    if (firstChatId) redirect(`/dashboard/ask/${firstChatId}`);
 
     try {
       const filesBody = await serverApiFetch<FilesBody>(

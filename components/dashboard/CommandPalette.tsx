@@ -11,10 +11,9 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, type BackendCollectionSummary } from "@/lib/api";
+import { useLocalStorageState } from "@/lib/use-local-storage-state";
 import {
-  COLLECTIONS,
-  RECENT_QUERIES,
   formatBytes,
   kindForName,
   type FileKind,
@@ -193,14 +192,22 @@ export function CommandPalette({
   initialQuery = "",
   onClose,
   onSelect,
+  collections = [],
 }: {
   open: boolean;
   initialQuery?: string;
   onClose: () => void;
   onSelect?: (result: Result) => void;
+  /** Real collections from `/api/collections`, used for in-palette matching. */
+  collections?: BackendCollectionSummary[];
 }) {
   const reduceMotion = useReducedMotion();
   const [query, setQuery] = useState(initialQuery);
+  // Real recent searches, persisted across sessions (replaces the old mock list).
+  const [recents, setRecents] = useLocalStorageState<string[]>(
+    "arkive.recent-searches",
+    [],
+  );
   const [debounced, setDebounced] = useState(initialQuery);
   const [searchResults, setSearchResults] = useState<BackendSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -213,6 +220,31 @@ export function CommandPalette({
     setQuery(next);
     setSelected(0);
   }, []);
+
+  const recordRecent = useCallback(
+    (q: string) => {
+      const t = q.trim();
+      if (!t) return;
+      setRecents((prev) => [t, ...prev.filter((x) => x !== t)].slice(0, 5));
+    },
+    [setRecents],
+  );
+
+  // Central selection handler. Picking a recent re-runs that search (no close);
+  // anything else records the current query as a recent and forwards the pick.
+  const handlePick = useCallback(
+    (result: Result) => {
+      if (result.kind === "recent") {
+        handleQueryChange(result.query);
+        inputRef.current?.focus();
+        return;
+      }
+      recordRecent(query);
+      onSelect?.(result);
+      onClose();
+    },
+    [query, recordRecent, handleQueryChange, onSelect, onClose],
+  );
 
   // Reset / seed query on open/close
   useEffect(() => {
@@ -270,7 +302,7 @@ export function CommandPalette({
     const out: Result[] = [];
 
     if (!q) {
-      RECENT_QUERIES.forEach((r, i) =>
+      recents.forEach((r, i) =>
         out.push({ kind: "recent", id: `r-${i}`, query: r }),
       );
     } else {
@@ -278,10 +310,8 @@ export function CommandPalette({
         out.push({ kind: "file", id: `f-${file.id}`, file }),
       );
 
-      COLLECTIONS.filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q),
-      )
+      collections
+        .filter((c) => c.name.toLowerCase().includes(q))
         .slice(0, 3)
         .forEach((c) =>
           out.push({
@@ -289,7 +319,7 @@ export function CommandPalette({
             id: `c-${c.id}`,
             name: c.name,
             fileCount: c.fileCount,
-            hint: c.hint,
+            hint: c.kind === "auto" ? "auto-grouped" : "collection",
           }),
         );
     }
@@ -315,7 +345,7 @@ export function CommandPalette({
     );
 
     return out;
-  }, [query, searchResults]);
+  }, [query, searchResults, recents, collections]);
 
   // Group result indices into sections for rendering
   const sections = useMemo(() => {
@@ -371,13 +401,12 @@ export function CommandPalette({
       if (e.key === "Enter") {
         e.preventDefault();
         const picked = results[selected];
-        if (picked) onSelect?.(picked);
-        onClose();
+        if (picked) handlePick(picked);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, results, selected, onClose, onSelect]);
+  }, [open, results, selected, onClose, handlePick]);
 
   // Lock body scroll while open
   useEffect(() => {
@@ -498,10 +527,7 @@ export function CommandPalette({
                       query={query}
                       active={selected === idx}
                       onMouseEnter={() => setSelected(idx)}
-                      onClick={() => {
-                        onSelect?.(result);
-                        onClose();
-                      }}
+                      onClick={() => handlePick(result)}
                       idx={idx}
                     />
                   ))}

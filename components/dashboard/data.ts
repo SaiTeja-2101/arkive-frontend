@@ -1,3 +1,5 @@
+import type { BackendFile } from "@/lib/api";
+
 export type FileKind =
   | "PDF"
   | "MD"
@@ -18,103 +20,58 @@ export type FileItem = {
   collection?: string;
   tags?: string[];
   preview?: string;
+  // ISO timestamps used to sort "recently opened" (opened-time, falling back to
+  // upload-time). `opened` above is the pre-formatted display string.
+  lastOpenedAt?: string | null;
+  createdAt?: string | null;
+  /** Signed thumbnail URL for image files; drives the real-image grid/list tile. */
+  thumbUrl?: string | null;
+  /** Raw mime, kept so the UI can tell a true image from a kind heuristic. */
+  mime?: string;
 };
 
-export const FILES: FileItem[] = [
-  {
-    id: "f-01",
-    name: "resume-summer-2026.pdf",
-    kind: "PDF",
-    size: "284 KB",
-    opened: "2 hours ago",
-    collection: "Internship 2026",
-    tags: ["career", "draft"],
-    preview: "...led the migration of the legacy ingest pipeline to a streaming-first…",
-  },
-  {
-    id: "f-02",
-    name: "operating-systems-notes-sem3.md",
-    kind: "MD",
-    size: "42 KB",
-    opened: "yesterday",
-    collection: "Semester 3",
-    tags: ["notes", "os"],
-    preview: "...scheduling: SJF favors short bursts; RR is fair but adds context-switch overhead…",
-  },
-  {
-    id: "f-03",
-    name: "screenshot-2026-04-12-at-3.14.pm.png",
-    kind: "PNG",
-    size: "1.2 MB",
-    opened: "3 days ago",
-    tags: ["screenshot"],
-  },
-  {
-    id: "f-04",
-    name: "stripe-invoice-april.pdf",
-    kind: "PDF",
-    size: "98 KB",
-    opened: "April 28",
-    collection: "Invoices",
-    tags: ["finance"],
-    preview: "...total billed: $24.00 — period 2026-03-28 to 2026-04-28…",
-  },
-  {
-    id: "f-05",
-    name: "dbms-assignment-3-er-diagrams.docx",
-    kind: "DOCX",
-    size: "1.4 MB",
-    opened: "5 days ago",
-    collection: "DBMS Notes",
-    tags: ["assignment", "sem3"],
-    preview: "...weak entities resolve into composite primary keys borrowed from the strong…",
-  },
-  {
-    id: "f-06",
-    name: "compiler-design-cheatsheet.md",
-    kind: "MD",
-    size: "16 KB",
-    opened: "6 days ago",
-    collection: "Semester 3",
-    tags: ["notes", "compilers"],
-  },
-  {
-    id: "f-07",
-    name: "internship-offer-letter-signed.pdf",
-    kind: "PDF",
-    size: "412 KB",
-    opened: "April 14",
-    collection: "Internship 2026",
-    tags: ["career", "signed"],
-    preview: "...joining as a Software Engineer Intern starting June 2, 2026…",
-  },
-  {
-    id: "f-08",
-    name: "portfolio-hero-v3.fig",
-    kind: "FIG",
-    size: "8.4 MB",
-    opened: "May 4",
-    collection: "Design",
-    tags: ["portfolio"],
-  },
-  {
-    id: "f-09",
-    name: "thesis-draft-chapter-2.docx",
-    kind: "DOCX",
-    size: "2.1 MB",
-    opened: "May 6",
-    tags: ["thesis", "draft"],
-    preview: "...the proposed retrieval layer outperforms the BM25 baseline by 11.4 points…",
-  },
-  {
-    id: "f-10",
-    name: "lecture-recording-distributed-systems.mp3",
-    kind: "MP3",
-    size: "38 MB",
-    opened: "March 22",
-    tags: ["lecture", "audio"],
-  },
-];
+/** Recency key for sorting: last-opened if present, else upload time. */
+export function recencyTs(f: FileItem): number {
+  const iso = f.lastOpenedAt ?? f.createdAt;
+  return iso ? new Date(iso).getTime() : 0;
+}
+
+/** Map a backend file row into the UI's FileItem shape (single source of truth). */
+export function backendToFileItem(row: BackendFile): FileItem {
+  return {
+    id: row.id,
+    name: row.name,
+    kind: kindForName(row.name),
+    size: formatBytes(row.size),
+    opened: relativeOpened(row.lastOpenedAt ?? row.createdAt),
+    // Real auto-collection membership only. We deliberately do NOT fall back to
+    // the filename heuristic here — a committed file that isn't in any
+    // collection (e.g. an image with no extractable text) must show no tag
+    // rather than a fake "Design"/"Resumes" label. `guessCollection` is reserved
+    // for in-flight upload tiles, where there's no server collection yet.
+    collection: row.collections?.[0]?.name,
+    lastOpenedAt: row.lastOpenedAt ?? null,
+    createdAt: row.createdAt ?? null,
+    thumbUrl: row.thumbUrl ?? null,
+    mime: row.mime,
+  };
+}
+
+/** Human "opened" label from an ISO timestamp (e.g. "just now", "3h ago"). */
+export function relativeOpened(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const diff = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(diff / 60_000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day}d ago`;
+  const wk = Math.floor(day / 7);
+  if (wk < 5) return `${wk}w ago`;
+  return "a while ago";
+}
 
 export type Collection = {
   id: string;
@@ -123,74 +80,10 @@ export type Collection = {
   size: string;
   updated: string;
   hint: string;
+  // Stable category slug, used as the React key so a tile keeps its identity
+  // when its backing row flips from a placeholder to a real (categorised) one.
+  slug?: string;
 };
-
-export const COLLECTIONS: Collection[] = [
-  {
-    id: "c-01",
-    name: "DBMS Notes",
-    fileCount: 18,
-    size: "24 MB",
-    updated: "updated today",
-    hint: "AI grouped from sem 3 coursework",
-  },
-  {
-    id: "c-02",
-    name: "Internship 2026",
-    fileCount: 7,
-    size: "3.1 MB",
-    updated: "updated yesterday",
-    hint: "resumes, offer letters, prep notes",
-  },
-  {
-    id: "c-03",
-    name: "Design Inspiration",
-    fileCount: 42,
-    size: "186 MB",
-    updated: "updated 3d ago",
-    hint: "screenshots, references, .fig files",
-  },
-  {
-    id: "c-04",
-    name: "Invoices & Receipts",
-    fileCount: 12,
-    size: "1.8 MB",
-    updated: "updated last week",
-    hint: "auto-detected from billing PDFs",
-  },
-];
-
-export type AiSuggestion = {
-  id: string;
-  kind: "duplicates" | "grouped" | "stale" | "summary";
-  title: string;
-  detail: string;
-  action: string;
-};
-
-export const AI_SUGGESTIONS: AiSuggestion[] = [
-  {
-    id: "s-01",
-    kind: "duplicates",
-    title: "42 duplicate screenshots detected",
-    detail: "Free 1.2 GB",
-    action: "Review",
-  },
-  {
-    id: "s-02",
-    kind: "grouped",
-    title: "AI grouped 18 files into DBMS Notes",
-    detail: "From this week",
-    action: "View",
-  },
-  {
-    id: "s-03",
-    kind: "stale",
-    title: "You haven't opened these in 6 months",
-    detail: "12 files · 840 MB",
-    action: "Archive",
-  },
-];
 
 export const SEARCH_PLACEHOLDERS = [
   "resume before internship",
@@ -200,12 +93,6 @@ export const SEARCH_PLACEHOLDERS = [
   "that paper on diffusion models",
 ] as const;
 
-export const RECENT_QUERIES = [
-  "research papers on diffusion models i read last spring",
-  "dbms er diagrams assignment 3",
-  "screenshots of design references from arc browser",
-] as const;
-
 /* -------------------------------------------------------------------------- */
 /* Upload lifecycle                                                            */
 /* -------------------------------------------------------------------------- */
@@ -213,6 +100,8 @@ export type UploadStage = "uploading" | "processing" | "ready" | "error";
 
 export type ProcessingStep =
   | "extracting"
+  | "transcribing"
+  | "reading"
   | "categorizing"
   | "preview"
   | "duplicates"
@@ -234,6 +123,8 @@ export type UploadJob = {
 
 export const PROCESSING_LABELS: Record<ProcessingStep, string> = {
   extracting: "Extracting text…",
+  transcribing: "Transcribing audio…",
+  reading: "Reading image…",
   categorizing: "Categorizing…",
   preview: "Generating preview…",
   duplicates: "Detecting duplicates…",

@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
 import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { consumeChatStream, type SourceRef } from "@/lib/chat-stream";
 import { MarkdownAnswer } from "./MarkdownAnswer";
+import { FileDetailModal } from "./FileDetailModal";
+import { FileTile } from "./FileBrowser";
+import { formatBytes, kindForName, type FileItem } from "./data";
 import { triggerChatListRefresh } from "./chat-history-bus";
 import { useAskMobile } from "./AskShell";
 
@@ -59,6 +62,23 @@ export function ChatThread({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initialTitle);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  // Latest title, readable inside the streaming callback without re-creating it.
+  const titleRef = useRef(initialTitle);
+  useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
+
+  // A clicked source opens in the file viewer (reuses the dashboard modal).
+  const [sourceFile, setSourceFile] = useState<FileItem | null>(null);
+  const openSource = useCallback((s: SourceRef) => {
+    setSourceFile({
+      id: s.fileId,
+      name: s.name,
+      kind: kindForName(s.name),
+      size: "",
+      opened: "",
+    });
+  }, []);
 
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [draft, setDraft] = useState("");
@@ -74,14 +94,73 @@ export function ChatThread({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const initialFiredRef = useRef(false);
 
+  // Streaming display buffer — decouples what's shown from how the network
+  // delivers tokens, so a bursty multi-token delta reveals smoothly instead of
+  // dumping. `rawAnswerRef` holds everything received; `displayedLenRef` is how
+  // much we've revealed; a single rAF loop (`pump`) eases the two together and
+  // also eases the scroll, instead of hard-snapping per token.
+  const rawAnswerRef = useRef("");
+  const displayedLenRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const streamingActiveRef = useRef(false);
+
   const isStreaming = inflight !== null && inflight.error === null;
 
-  // Auto-scroll to bottom on new content.
+  // Track whether the user is near the bottom so streaming doesn't yank them
+  // back up if they've scrolled away to read something.
+  const nearBottomRef = useRef(true);
+  const onScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    nearBottomRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+  }, []);
+
+  // New message pair → one smooth scroll to the bottom.
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [messages.length, inflight?.answer.length]);
+    el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [messages.length, reduceMotion]);
+
+  // rAF pump: reveal buffered text at an eased pace + gently follow the bottom.
+  const pump = useCallback(() => {
+    const el = scrollerRef.current;
+    const target = rawAnswerRef.current.length;
+    const cur = displayedLenRef.current;
+    if (cur < target) {
+      // Reveal ~22% of the remaining gap each frame (min 2 chars) — fast enough
+      // to stay near-live, smooth enough to absorb bursty deltas.
+      const step = Math.max(2, Math.ceil((target - cur) * 0.22));
+      displayedLenRef.current = Math.min(target, cur + step);
+      const shown = rawAnswerRef.current.slice(0, displayedLenRef.current);
+      setInflight((s) => (s && s.error === null ? { ...s, answer: shown } : s));
+    }
+    if (el && nearBottomRef.current) {
+      const bottom = el.scrollHeight - el.clientHeight;
+      const next = el.scrollTop + (bottom - el.scrollTop) * 0.2;
+      el.scrollTop = bottom - next < 1 ? bottom : next;
+    }
+    if (
+      displayedLenRef.current < rawAnswerRef.current.length ||
+      streamingActiveRef.current
+    ) {
+      rafRef.current = requestAnimationFrame(pump);
+    } else {
+      rafRef.current = null;
+    }
+  }, []);
+
+  const ensurePump = useCallback(() => {
+    if (rafRef.current == null) rafRef.current = requestAnimationFrame(pump);
+  }, [pump]);
+
+  // Cancel any in-flight rAF on unmount.
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // Focus the composer when there are no messages yet.
   useEffect(() => {
@@ -127,6 +206,11 @@ export function ChatThread({
       let answer = "";
       let sources: SourceRef[] = [];
 
+      // Reset the streaming display buffer for this turn.
+      rawAnswerRef.current = "";
+      displayedLenRef.current = 0;
+      streamingActiveRef.current = true;
+
       setInflight({
         question: trimmed,
         answer: "",
@@ -155,17 +239,30 @@ export function ChatThread({
         }
 
         for await (const ev of consumeChatStream(res.body)) {
-          if (ctrl.signal.aborted) return;
+          if (ctrl.signal.aborted) {
+            streamingActiveRef.current = false;
+            return;
+          }
           if (ev.type === "sources") {
             sources = ev.sources;
             setInflight((s) => (s ? { ...s, sources } : s));
           } else if (ev.type === "delta") {
             answer += ev.text;
-            const snapshot = answer;
-            setInflight((s) => (s ? { ...s, answer: snapshot } : s));
+            rawAnswerRef.current = answer;
+            if (reduceMotion) {
+              // No typewriter under reduced motion — show text as it arrives.
+              displayedLenRef.current = answer.length;
+              setInflight((s) => (s ? { ...s, answer } : s));
+              const el = scrollerRef.current;
+              if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+            } else {
+              ensurePump();
+            }
           } else if (ev.type === "error") {
+            streamingActiveRef.current = false;
             throw new Error(ev.message);
           } else if (ev.type === "done") {
+            streamingActiveRef.current = false;
             const now = new Date().toISOString();
             const userMsg: ChatMessage = {
               id:
@@ -190,10 +287,34 @@ export function ChatThread({
             setMessages((prev) => [...prev, userMsg, assistantMsg]);
             setInflight(null);
             triggerChatListRefresh();
+            // Live title: a brand-new chat gets its real title generated
+            // server-side in the background. Poll briefly so the header + chat
+            // history update without needing a page reload.
+            if (titleRef.current === "New chat") {
+              void (async () => {
+                for (let i = 0; i < 8; i++) {
+                  await new Promise((r) => setTimeout(r, 1500));
+                  try {
+                    const body = await apiFetch<{ chat: { title: string } }>(
+                      `/api/chats/${chatId}`,
+                    );
+                    const t = body.chat?.title;
+                    if (t && t !== "New chat") {
+                      setTitle(t);
+                      triggerChatListRefresh();
+                      return;
+                    }
+                  } catch {
+                    /* transient — keep polling */
+                  }
+                }
+              })();
+            }
             return;
           }
         }
       } catch (err) {
+        streamingActiveRef.current = false;
         if ((err as Error).name === "AbortError") return;
         console.error("[chat] send failed", err);
         setInflight((s) =>
@@ -201,7 +322,7 @@ export function ChatThread({
         );
       }
     },
-    [chatId],
+    [chatId, reduceMotion, ensurePump],
   );
 
   // Auto-fire initial question once (from `?q=` query param when arriving
@@ -391,7 +512,7 @@ export function ChatThread({
       </div>
 
       {/* Scrollable body */}
-      <div ref={scrollerRef} className="flex-1 overflow-y-auto">
+      <div ref={scrollerRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[760px] px-8 pb-16 pt-10">
           {showEmptyState && (
             <EmptyState
@@ -410,13 +531,17 @@ export function ChatThread({
                   user={pair.user}
                   assistant={pair.assistant}
                   streaming={false}
+                  onOpenSource={openSource}
                 />
               ))}
             </div>
           )}
 
           {inflight && (
-            <div
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: EASE }}
               className={cn(
                 "flex flex-col gap-6",
                 messages.length === 0 ? "mt-0" : "mt-12",
@@ -469,9 +594,10 @@ export function ChatThread({
                     createdAt: "",
                   }}
                   streaming
+                  onOpenSource={openSource}
                 />
               )}
-            </div>
+            </motion.div>
           )}
         </div>
       </div>
@@ -479,10 +605,17 @@ export function ChatThread({
       {/* Composer */}
       <form
         onSubmit={onSubmit}
-        className="border-t border-line/70 bg-bg/60 px-6 py-4"
+        className="border-t border-line/70 bg-bg/70 px-6 py-4 backdrop-blur-xl"
       >
         <div className="mx-auto w-full max-w-[760px]">
-          <div className="flex items-end gap-2 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-line-strong">
+          <div
+            className={cn(
+              "flex items-end gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5",
+              "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_5%,transparent)_inset,0_12px_28px_-22px_rgba(0,0,0,0.4)]",
+              "transition-[border-color,box-shadow] duration-200",
+              "focus-within:border-accent-border focus-within:ring-2 focus-within:ring-accent/15",
+            )}
+          >
             <textarea
               ref={inputRef}
               value={draft}
@@ -533,6 +666,16 @@ export function ChatThread({
           </p>
         </div>
       </form>
+
+      {/* Source viewer — clicking a cited source opens the real file */}
+      <FileDetailModal
+        open={sourceFile !== null}
+        file={sourceFile}
+        onClose={() => setSourceFile(null)}
+        onDeleted={() => setSourceFile(null)}
+        collections={[]}
+        onMembershipChanged={() => {}}
+      />
     </div>
   );
 
@@ -595,10 +738,12 @@ function MessagePair({
   user,
   assistant,
   streaming,
+  onOpenSource,
 }: {
   user: ChatMessage | null;
   assistant: ChatMessage | null;
   streaming: boolean;
+  onOpenSource?: (s: SourceRef) => void;
 }) {
   const sourceRefs = useRef<Map<number, HTMLLIElement>>(new Map());
   const jumpToSource = useCallback((id: number) => {
@@ -607,7 +752,6 @@ function MessagePair({
       block: "center",
     });
   }, []);
-
 
   return (
     <div className="flex flex-col gap-6">
@@ -624,7 +768,8 @@ function MessagePair({
 
       {assistant && (
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+          <p className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+            <SparkGlyph className="h-3 w-3 text-accent" />
             Atlas
           </p>
           <div className="mt-2">
@@ -637,35 +782,73 @@ function MessagePair({
           </div>
 
           {assistant.sources && assistant.sources.length > 0 && (
-            <div className="mt-6">
+            <div className="mt-7">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-                Sources
+                Sources{" "}
+                <span className="text-fg/70">· {assistant.sources.length}</span>
               </p>
-              <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {assistant.sources.map((s) => (
-                  <li
-                    key={s.id}
-                    ref={(el) => {
-                      if (el) sourceRefs.current.set(s.id, el);
-                      else sourceRefs.current.delete(s.id);
-                    }}
-                    className="rounded-lg border border-line bg-card/55 px-3.5 py-3"
-                  >
-                    <div className="flex items-baseline gap-2">
-                      <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-accent-border bg-accent-subtle px-[3px] font-mono text-[10.5px] font-medium text-accent">
-                        {s.id}
-                      </span>
-                      <span className="truncate font-mono text-[13px] text-heading">
-                        {s.name}
-                      </span>
-                    </div>
-                    {s.snippets.length > 0 && (
-                      <p className="mt-2 line-clamp-3 font-body text-[12.5px] leading-[1.55] text-muted">
-                        {s.snippets[0]}
-                      </p>
-                    )}
-                  </li>
-                ))}
+              <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {assistant.sources.map((s) => {
+                  const meta = [
+                    kindForName(s.name),
+                    typeof s.size === "number" ? formatBytes(s.size) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <li
+                      key={s.id}
+                      ref={(el) => {
+                        if (el) sourceRefs.current.set(s.id, el);
+                        else sourceRefs.current.delete(s.id);
+                      }}
+                      className="h-full"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenSource?.(s)}
+                        title={`Open ${s.name}`}
+                        className={cn(
+                          "group flex h-full w-full flex-col gap-2.5 rounded-xl p-3.5 text-left outline-none",
+                          "border border-line bg-card/45",
+                          "transition-[border-color,background-color,transform] duration-200",
+                          "hover:-translate-y-px hover:border-line-strong hover:bg-card",
+                          "focus-visible:ring-2 focus-visible:ring-accent/40",
+                        )}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-accent-border bg-accent-subtle px-[3px] font-mono text-[10.5px] font-medium text-accent">
+                            {s.id}
+                          </span>
+                          <FileTile kind={kindForName(s.name)} size={26} />
+                          <span className="flex-1" />
+                          <svg
+                            aria-hidden
+                            viewBox="0 0 24 24"
+                            width="14"
+                            height="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.7}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="shrink-0 text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                          >
+                            <path d="M7 17 17 7M9 7h8v8" />
+                          </svg>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block truncate font-mono text-[13px] tracking-[-0.002em] text-heading">
+                            {s.name}
+                          </span>
+                          <span className="mt-1 block truncate font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted">
+                            {meta}
+                          </span>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

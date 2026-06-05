@@ -6,6 +6,7 @@ import { Sidebar } from "./Sidebar";
 import { ChatHistoryPane } from "./ChatHistoryPane";
 import { useLocalStorageState } from "@/lib/use-local-storage-state";
 import { cn } from "@/lib/utils";
+import type { BackendCollectionSummary } from "@/lib/api";
 
 /* -------------------------------------------------------------------------- */
 /* Mobile drawer coordination — ChatThread / EmptyAsk read this context to    */
@@ -43,10 +44,12 @@ export type ChatSummary = {
 export function AskShell({
   user,
   initialChats,
+  initialCollections = [],
   children,
 }: {
   user: { name: string; email: string };
   initialChats: ChatSummary[];
+  initialCollections?: BackendCollectionSummary[];
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -85,9 +88,16 @@ export function AskShell({
   const onNavigate = useCallback(
     (id: string) => {
       if (id === "ask") return; // already here
-      router.push("/dashboard");
+      // Route to the actual destination (was: always "/dashboard", which made
+      // e.g. Recent take two clicks from Atlas).
+      router.push(id === "home" ? "/dashboard" : `/dashboard/${id}`);
     },
     [router],
+  );
+
+  const collectionsTotal = initialCollections.reduce(
+    (sum, c) => sum + (c.fileCount ?? 0),
+    0,
   );
 
   return (
@@ -105,6 +115,7 @@ export function AskShell({
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           mobileOpen={sidebarMobileOpen}
           onMobileClose={() => setSidebarMobileOpen(false)}
+          collectionsBadge={collectionsTotal > 0 ? String(collectionsTotal) : undefined}
         />
 
         <div

@@ -165,8 +165,10 @@ type NavItem = {
 const PRIMARY_NAV: NavItem[] = [
   { id: "home", label: "Home", icon: IconHome },
   { id: "ask", label: "Atlas", icon: IconAtlas, kbd: "J" },
-  { id: "recent", label: "Recent", icon: IconClock, badge: "24" },
-  { id: "collections", label: "Collections", icon: IconCollections, badge: "12" },
+  { id: "recent", label: "Recent", icon: IconClock },
+  // Collections badge is filled in from the live count at render time;
+  // see `collectionsBadge` prop usage below.
+  { id: "collections", label: "Collections", icon: IconCollections },
   { id: "shared", label: "Shared", icon: IconShared },
 ];
 
@@ -456,10 +458,26 @@ function NewButton({
 /* -------------------------------------------------------------------------- */
 /* Storage gauge                                                               */
 /* -------------------------------------------------------------------------- */
-function StorageGauge() {
-  const used = 7.4;
-  const total = 50;
-  const pct = (used / total) * 100;
+function StorageGauge({
+  usedBytes,
+  quotaBytes,
+}: {
+  usedBytes: number;
+  quotaBytes: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const pct =
+    quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 0;
+  const freeBytes = Math.max(0, quotaBytes - usedBytes);
+
+  // Compact "7.4 GB" style — sidebar real-estate is tight.
+  const fmt = (b: number) => {
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
+    if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(b / (1024 * 1024 * 1024)).toFixed(b < 10 * 1024 ** 3 ? 1 : 0)} GB`;
+  };
+  const quotaLabel = `${(quotaBytes / 1024 ** 3).toFixed(0)} GB`;
 
   return (
     <div className="px-1.5 pb-1.5 pt-1">
@@ -468,14 +486,14 @@ function StorageGauge() {
           Storage
         </span>
         <span className="font-mono text-[12px] tabular-nums text-fg">
-          {used}
-          <span className="text-muted"> / {total} GB</span>
+          {fmt(usedBytes)}
+          <span className="text-muted"> / {quotaLabel}</span>
         </span>
       </div>
 
       <div className="relative mt-2.5 h-[4px] w-full overflow-hidden rounded-full bg-card">
         <motion.div
-          initial={{ width: 0 }}
+          initial={reduceMotion ? false : { width: 0 }}
           animate={{ width: `${pct}%` }}
           transition={{ duration: 1.1, ease: EASE, delay: 0.2 }}
           className="h-full rounded-full bg-accent"
@@ -483,9 +501,11 @@ function StorageGauge() {
       </div>
 
       <p className="mt-3 font-body text-[13px] leading-[1.5] text-muted">
-        <span className="font-medium text-fg">42.6 GB free</span>
+        <span className="font-medium text-fg">{fmt(freeBytes)} free</span>
         <span className="text-muted"> · </span>
-        <span className="font-serif italic text-accent">plenty of room.</span>
+        <span className="font-serif italic text-accent">
+          {pct < 80 ? "plenty of room." : "getting cosy."}
+        </span>
       </p>
     </div>
   );
@@ -579,11 +599,11 @@ function UserPill({ name, email }: { name: string; email: string }) {
           whileTap={reduceMotion ? undefined : { scale: 0.92 }}
           transition={{ duration: 0.15, ease: EASE }}
           className={cn(
+            // Always visible (was hover-only) — sign-out shouldn't be hidden.
             "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
-            "text-muted opacity-0 transition-[opacity,color,background-color] duration-200",
-            "group-hover:opacity-100 hover:bg-card hover:text-heading",
-            "focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/40",
-            signingOut && "opacity-100",
+            "text-muted transition-[color,background-color] duration-200",
+            "hover:bg-card hover:text-heading",
+            "focus-visible:ring-2 focus-visible:ring-accent/40",
           )}
         >
           {signingOut ? (
@@ -631,6 +651,9 @@ export function Sidebar({
   onToggleCollapse,
   mobileOpen = false,
   onMobileClose,
+  collectionsBadge,
+  recentBadge,
+  storage,
 }: {
   active: string;
   onNavigate: (id: string) => void;
@@ -643,6 +666,12 @@ export function Sidebar({
   onToggleCollapse?: () => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  /** Override for the Collections nav row's badge (file count across all auto-collections). */
+  collectionsBadge?: string;
+  /** Count of files that have been opened at least once (Recent destination). */
+  recentBadge?: string;
+  /** Real storage usage for the gauge. Falls back to an empty bar until loaded. */
+  storage?: { usedBytes: number; quotaBytes: number };
 }) {
   const reduceMotion = useReducedMotion();
   const isMobile = useIsMobile();
@@ -827,15 +856,25 @@ export function Sidebar({
         )}
       >
         <div className="flex flex-col gap-0.5">
-          {PRIMARY_NAV.map((item) => (
-            <NavRow
-              key={item.id}
-              item={item}
-              active={active === item.id}
-              collapsed={effectiveCollapsed}
-              onClick={() => handleNavigate(item.id)}
-            />
-          ))}
+          {PRIMARY_NAV.map((item) => {
+            // Override the Collections / Recent badges with live counts when
+            // supplied by the shell; fall back to the static badge otherwise.
+            let renderItem = item;
+            if (item.id === "collections" && collectionsBadge !== undefined) {
+              renderItem = { ...item, badge: collectionsBadge };
+            } else if (item.id === "recent" && recentBadge !== undefined) {
+              renderItem = { ...item, badge: recentBadge };
+            }
+            return (
+              <NavRow
+                key={item.id}
+                item={renderItem}
+                active={active === item.id}
+                collapsed={effectiveCollapsed}
+                onClick={() => handleNavigate(item.id)}
+              />
+            );
+          })}
         </div>
         <div aria-hidden className="my-3 mx-3 h-px bg-line/60" />
         <div className="flex flex-col gap-0.5">
@@ -858,7 +897,12 @@ export function Sidebar({
           effectiveCollapsed ? "px-2" : "px-3",
         )}
       >
-        {!effectiveCollapsed && <StorageGauge />}
+        {!effectiveCollapsed && (
+          <StorageGauge
+            usedBytes={storage?.usedBytes ?? 0}
+            quotaBytes={storage?.quotaBytes ?? 5 * 1024 ** 3}
+          />
+        )}
 
         <div className="mt-1">
           <NavRow
