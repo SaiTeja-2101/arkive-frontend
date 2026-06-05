@@ -10,7 +10,7 @@ const CAPABILITIES = [
   "byte-exact copies",
   "near-duplicate text",
   "visually similar images",
-  "every connected drive",
+  "across your archive",
 ] as const;
 
 type DuplicateRow = {
@@ -24,28 +24,28 @@ const DUPLICATES: DuplicateRow[] = [
   {
     filename: "thesis-final-v2.pdf",
     size: "12.3 MB",
-    location: "~/Documents/Thesis",
+    location: "added Apr 2",
     canonical: true,
   },
   {
     filename: "thesis-final-v2 (1).pdf",
     size: "12.3 MB",
-    location: "~/Downloads",
+    location: "added Apr 2",
   },
   {
     filename: "thesis-FINAL.pdf",
     size: "12.3 MB",
-    location: "~/Desktop",
+    location: "added Mar 28",
   },
   {
     filename: "thesis-final-v2 copy.pdf",
     size: "12.3 MB",
-    location: "~/Documents",
+    location: "added Mar 14",
   },
   {
     filename: "thesis-final-old.pdf",
     size: "12.3 MB",
-    location: "~/Downloads",
+    location: "added Feb 9",
   },
 ];
 
@@ -128,9 +128,9 @@ export function DuplicateSpotlight() {
                 variants={item}
                 className="mt-6 max-w-[440px] font-body text-[16px] font-light leading-[1.7] text-fg md:text-[16.5px]"
               >
-                Arkive scans every connected drive — even the ones you forgot
-                about — for exact-byte copies, near-duplicate text, and visually
-                similar images. You pick what to keep; the rest gets cleaned up.
+                Arkive compares every file you upload for exact-byte copies,
+                near-duplicate text, and visually similar images. You pick what
+                to keep; the rest moves to Trash.
               </motion.p>
 
               <motion.ul
@@ -226,7 +226,7 @@ function DuplicateMockup({ reduceMotion }: { reduceMotion: boolean }) {
               Duplicates detected
             </p>
             <p className="mt-0.5 font-body text-[12.5px] text-muted">
-              5 copies of one file across 3 folders.
+              5 copies of one file in your archive.
             </p>
           </div>
         </div>

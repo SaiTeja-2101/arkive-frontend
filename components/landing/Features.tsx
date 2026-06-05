@@ -2,14 +2,7 @@
 
 import type { ReactNode } from "react";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
-import {
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Music,
-  Image as ImageIcon,
-  Sparkles,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
@@ -31,7 +24,7 @@ export function Features() {
               you actually think.
             </>
           }
-          body="Arkive reads the contents of every document, slide, note, and audio file you own — then matches your search to meaning, not to filenames. Type the half-remembered idea; open the file."
+          body="Arkive reads the contents of every document, slide, note, and audio file you own, then matches your search to meaning, not to filenames. Type the half-remembered idea; open the file."
           mockup={<SemanticSearchMockup />}
         />
 
@@ -45,7 +38,7 @@ export function Features() {
               the housekeeping.
             </>
           }
-          body="Arkive groups your files by topic, project, and timeframe automatically. Coursework finds coursework; design references find design references. You stop maintaining folder trees and start using your archive."
+          body="Every file you add is read and sorted into the right collection automatically: resumes, invoices, papers, notes, images, contracts, and more. You stop maintaining folder trees and start using your archive."
           mockup={<CategorizationMockup />}
           reversed
         />
@@ -60,7 +53,7 @@ export function Features() {
               back, with sources.
             </>
           }
-          body="Pose a question in plain language. Arkive synthesizes an answer across every relevant file in your archive and shows you exactly where each claim came from — so you can trust it, then dig into the source."
+          body="Pose a question in plain language. Arkive synthesizes an answer across every relevant file in your archive and shows you exactly where each claim came from, so you can trust it, then dig into the source."
           mockup={<QnAMockup />}
         />
       </div>
@@ -187,140 +180,41 @@ function CardHeader({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Mockup 1 — Semantic Search (query understanding)                            */
+/* Mockup 1 — Semantic Search (the real ⌘K palette, results)                   */
 /* -------------------------------------------------------------------------- */
-function SemanticSearchMockup() {
-  const reduceMotion = useReducedMotion();
-
-  const chipContainer: Variants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: reduceMotion ? 0 : 0.06,
-        delayChildren: reduceMotion ? 0 : 0.4,
-      },
-    },
-  };
-  const chip: Variants = {
-    hidden: { opacity: 0, y: 6 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE } },
-  };
-
-  const chips = [
-    { label: "audio files", icon: <Music size={11} strokeWidth={1.7} /> },
-    { label: "2014 — 2018" },
-    { label: "rock / metal" },
-    { label: "high-energy" },
-    { label: "distortion-heavy" },
-  ];
-
-  return (
-    <MockupCard>
-      <CardHeader
-        left={
-          <span className="inline-flex items-center gap-1.5">
-            <Sparkles size={11} strokeWidth={1.7} className="text-accent" />
-            query understanding
-          </span>
-        }
-        right="86 ms"
-      />
-
-      {/* Query body */}
-      <div className="px-5 py-5 md:px-6 md:py-6">
-        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
-          You typed
-        </div>
-        <p className="mt-2 font-mono text-[14px] leading-[1.55] text-heading">
-          loud guitar songs from middle school
-        </p>
-      </div>
-
-      <div className="border-t border-line px-5 py-5 md:px-6 md:py-6">
-        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
-          What Arkive heard
-        </div>
-
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-10%" }}
-          variants={chipContainer}
-          className="mt-3 flex flex-wrap gap-1.5"
-        >
-          {chips.map((c) => (
-            <motion.span
-              key={c.label}
-              variants={chip}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-2.5 py-1",
-                "font-mono text-[11.5px] tracking-tight text-accent",
-              )}
-            >
-              {c.icon ?? null}
-              {c.label}
-            </motion.span>
-          ))}
-        </motion.div>
-      </div>
-
-      <div className="flex items-center justify-between border-t border-line px-5 py-3 md:px-6">
-        <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
-          12 matches · ranked by vibe
-        </span>
-        <span className="font-mono text-[11px] text-accent">→</span>
-      </div>
-    </MockupCard>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Mockup 2 — Categorization                                                   */
-/* -------------------------------------------------------------------------- */
-type CategoryRow = {
-  label: string;
-  count: number;
-  open?: boolean;
-  files?: { name: string; icon?: ReactNode }[];
+type SearchHit = {
+  ext: "PDF" | "MD" | "DOCX";
+  name: string;
+  pre: string;
+  hit: string;
+  post: string;
 };
 
-const CATEGORIES: CategoryRow[] = [
+const SEARCH_HITS: SearchHit[] = [
   {
-    label: "Coursework / DSA",
-    count: 12,
-    open: true,
-    files: [
-      {
-        name: "graph-algos-class-notes.md",
-        icon: <FileText size={12} strokeWidth={1.5} />,
-      },
-      {
-        name: "dijkstra-walkthrough.pdf",
-        icon: <FileText size={12} strokeWidth={1.5} />,
-      },
-    ],
+    ext: "PDF",
+    name: "operating-systems-midterm.pdf",
+    pre: "...the four ",
+    hit: "conditions for deadlock",
+    post: " and how to break them...",
   },
   {
-    label: "Design references",
-    count: 8,
-    open: true,
-    files: [
-      {
-        name: "aesthetic-board.png",
-        icon: <ImageIcon size={12} strokeWidth={1.5} />,
-      },
-      {
-        name: "ref-screenshots.zip",
-        icon: <FileText size={12} strokeWidth={1.5} />,
-      },
-    ],
+    ext: "MD",
+    name: "os-revision-notes.md",
+    pre: "...safe-state check via the ",
+    hit: "banker's algorithm",
+    post: " before granting...",
   },
-  { label: "Pitch decks · spring 2026", count: 6 },
-  { label: "Reading list / papers", count: 5 },
-  { label: "Personal / receipts", count: 4 },
+  {
+    ext: "DOCX",
+    name: "concurrency-cheatsheet.docx",
+    pre: "...prefer lock ordering to avoid ",
+    hit: "circular wait",
+    post: " entirely...",
+  },
 ];
 
-function CategorizationMockup() {
+function SemanticSearchMockup() {
   const reduceMotion = useReducedMotion();
 
   const list: Variants = {
@@ -334,6 +228,126 @@ function CategorizationMockup() {
   };
   const row: Variants = {
     hidden: { opacity: 0, y: 6 },
+    visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE } },
+  };
+
+  return (
+    <MockupCard>
+      {/* Input row */}
+      <div className="flex items-center gap-3 border-b border-line px-5 py-4 md:px-6">
+        <Search size={17} strokeWidth={1.7} className="shrink-0 text-fg" />
+        <span className="flex-1 truncate font-body text-[14.5px] tracking-[-0.005em] text-heading">
+          how does the OS avoid deadlock
+        </span>
+        <span className="hidden font-mono text-[11px] text-muted sm:inline">
+          ranked by meaning
+        </span>
+      </div>
+
+      {/* Section label + results */}
+      <p className="px-5 pb-1 pt-3 font-mono text-[11px] uppercase tracking-[0.2em] text-muted md:px-6">
+        Files
+      </p>
+      <motion.ul
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, margin: "-10%" }}
+        variants={list}
+        className="pb-1"
+      >
+        {SEARCH_HITS.map((r, i) => (
+          <motion.li
+            key={r.name}
+            variants={row}
+            className={cn(
+              "flex items-start gap-3 px-4 py-2.5 md:px-5",
+              i === 0 && "bg-card/60",
+            )}
+          >
+            <TypeTile ext={r.ext} />
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-mono text-[13px] text-heading">
+                {r.name}
+              </span>
+              <p className="mt-0.5 line-clamp-1 font-body text-[12.5px] font-light leading-[1.55] text-muted">
+                <span className="opacity-80">{r.pre}</span>
+                <span className="rounded-[3px] bg-accent-subtle px-[3px] text-accent">
+                  {r.hit}
+                </span>
+                <span className="opacity-80">{r.post}</span>
+              </p>
+            </div>
+          </motion.li>
+        ))}
+      </motion.ul>
+
+      <div className="flex items-center justify-between border-t border-line px-5 py-3 md:px-6">
+        <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+          {SEARCH_HITS.length} results · ranked by meaning
+        </span>
+        <span className="font-mono text-[11px] text-muted">⌘K</span>
+      </div>
+    </MockupCard>
+  );
+}
+
+/* Compact file-type tile used in the search + categorization mockups. */
+function TypeTile({ ext }: { ext: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-card",
+        "font-mono text-[10.5px] font-medium tracking-tight",
+        ext === "MD" ? "text-accent" : "text-fg",
+      )}
+    >
+      {ext}
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Mockup 2 — Categorization (the real fixed auto-collections)                 */
+/* -------------------------------------------------------------------------- */
+const AUTO_COLLECTIONS: { name: string; count: number }[] = [
+  { name: "Resumes", count: 4 },
+  { name: "Invoices", count: 9 },
+  { name: "Papers", count: 12 },
+  { name: "Notes", count: 7 },
+  { name: "Images", count: 23 },
+  { name: "Contracts", count: 3 },
+];
+
+function AutoGlyph() {
+  return (
+    <span
+      aria-hidden
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-accent-border bg-accent-subtle text-accent"
+    >
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3 21 8 12 13 3 8z" />
+        <path d="M3 12.5 12 17.5 21 12.5" />
+        <path d="M3 17 12 22 21 17" />
+      </svg>
+    </span>
+  );
+}
+
+function CategorizationMockup() {
+  const reduceMotion = useReducedMotion();
+
+  const grid: Variants = {
+    hidden: {},
+    visible: {
+      transition: {
+        staggerChildren: reduceMotion ? 0 : 0.05,
+        delayChildren: reduceMotion ? 0 : 0.3,
+      },
+    },
+  };
+  const cell: Variants = {
+    hidden: { opacity: 0, y: 8 },
     visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE } },
   };
 
@@ -342,60 +356,43 @@ function CategorizationMockup() {
       <div className="flex items-baseline justify-between border-b border-line px-5 py-4 md:px-6">
         <div>
           <p className="font-heading text-[14px] font-medium text-heading">
-            37 new files
+            Sorted automatically
           </p>
           <p className="mt-0.5 font-body text-[12.5px] text-muted">
-            Auto-categorized into 6 groups
+            58 files across 8 collections
           </p>
         </div>
-        <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted">
-          just now
+        <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
+          auto
         </span>
       </div>
 
-      <motion.ul
+      <motion.div
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, margin: "-10%" }}
-        variants={list}
-        className="divide-y divide-line"
+        variants={grid}
+        className="grid grid-cols-2 gap-2.5 p-4 md:p-5"
       >
-        {CATEGORIES.map((cat) => (
-          <motion.li key={cat.label} variants={row}>
-            <div className="flex items-center gap-2 px-5 py-3 md:px-6">
-              <span className="text-muted/70">
-                {cat.open ? (
-                  <ChevronDown size={13} strokeWidth={1.5} />
-                ) : (
-                  <ChevronRight size={13} strokeWidth={1.5} />
-                )}
-              </span>
-              <span className="flex-1 truncate font-body text-[13.5px] font-medium text-heading">
-                {cat.label}
-              </span>
-              <span className="font-mono text-[11px] tabular-nums text-muted">
-                {cat.count} files
-              </span>
+        {AUTO_COLLECTIONS.map((c) => (
+          <motion.div
+            key={c.name}
+            variants={cell}
+            className="flex items-center gap-3 rounded-xl border border-line bg-bg/40 px-3 py-3"
+          >
+            <AutoGlyph />
+            <div className="min-w-0">
+              <p className="truncate font-body text-[13px] font-medium text-heading">
+                {c.name}
+              </p>
+              <p className="font-mono text-[11px] tabular-nums text-muted">
+                {c.count} files
+              </p>
             </div>
-
-            {cat.open && cat.files && (
-              <ul className="space-y-1.5 pb-3 pl-12 pr-6">
-                {cat.files.map((f) => (
-                  <li
-                    key={f.name}
-                    className="flex items-center gap-2 text-muted"
-                  >
-                    {f.icon}
-                    <span className="truncate font-mono text-[12px] text-fg/85">
-                      {f.name}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </motion.li>
+          </motion.div>
         ))}
-      </motion.ul>
+      </motion.div>
     </MockupCard>
   );
 }
@@ -404,8 +401,6 @@ function CategorizationMockup() {
 /* Mockup 3 — Cross-file Q&A                                                   */
 /* -------------------------------------------------------------------------- */
 function QnAMockup() {
-  const reduceMotion = useReducedMotion();
-
   const reveal = (delay: number): Variants => ({
     hidden: { opacity: 0, y: 8 },
     visible: {
@@ -417,7 +412,7 @@ function QnAMockup() {
 
   return (
     <MockupCard>
-      <CardHeader left="cross-file conversation" right="archive · 2.4k files" />
+      <CardHeader left="Atlas · cross-file Q&A" right="your archive" />
 
       {/* Question */}
       <motion.div
@@ -427,18 +422,10 @@ function QnAMockup() {
         variants={reveal(0.2)}
         className="px-5 py-5 md:px-6 md:py-6"
       >
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className="grid h-6 w-6 place-items-center rounded-full bg-card font-heading text-[10.5px] font-semibold text-fg"
-          >
-            S
-          </span>
-          <span className="font-body text-[12px] text-muted">
-            saiteja · just now
-          </span>
-        </div>
-        <p className="mt-3 font-serif text-[18px] italic leading-[1.45] text-heading md:text-[19px]">
+        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+          You asked
+        </span>
+        <p className="mt-2.5 font-serif text-[18px] italic leading-[1.45] text-heading md:text-[19px]">
           &ldquo;what did i conclude about the trade-offs of CSP vs PV solar in
           march?&rdquo;
         </p>
@@ -455,11 +442,15 @@ function QnAMockup() {
         <div className="flex items-center gap-2">
           <span
             aria-hidden
-            className="grid h-6 w-6 place-items-center rounded-full bg-accent-subtle"
+            className="grid h-6 w-6 place-items-center rounded-full bg-accent-subtle text-accent"
           >
-            <Sparkles size={11} strokeWidth={1.8} className="text-accent" />
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden>
+              <path d="M12 2 13.4 9.2 20.5 8.2 14.9 12 20.5 15.8 13.4 14.8 12 22 10.6 14.8 3.5 15.8 9.1 12 3.5 8.2 10.6 9.2z" />
+            </svg>
           </span>
-          <span className="font-body text-[12px] text-muted">arkive</span>
+          <span className="font-heading text-[12.5px] font-semibold tracking-[-0.01em] text-heading">
+            Atlas
+          </span>
         </div>
         <p className="mt-3 font-body text-[14.5px] font-light leading-[1.7] text-fg">
           You concluded that CSP wins for utility-scale baseload, but PV is now
@@ -470,25 +461,21 @@ function QnAMockup() {
         </p>
       </motion.div>
 
-      {/* Citations */}
+      {/* Sources — compact mini-cards, matching the real Atlas thread */}
       <motion.div
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, margin: "-10%" }}
         variants={reveal(0.7)}
-        className="border-t border-line bg-card/40 px-5 py-3 md:px-6"
+        className="border-t border-line bg-card/40 px-5 py-4 md:px-6"
       >
         <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted">
-          Sources
+          Sources · 2
         </div>
-        <ul className="mt-2 space-y-1">
-          <Citation index={1} file="research-march.md" locator="line 47" />
-          <Citation
-            index={2}
-            file="solar-roi-analysis.xlsx"
-            locator='sheet "comparison"'
-          />
-        </ul>
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <SourceCard index={1} ext="MD" file="research-march.md" meta="MD · 18 KB" />
+          <SourceCard index={2} ext="XLSX" file="solar-roi-analysis.xlsx" meta="XLSX · 64 KB" />
+        </div>
       </motion.div>
     </MockupCard>
   );
@@ -502,22 +489,33 @@ function Sup({ children }: { children: ReactNode }) {
   );
 }
 
-function Citation({
+function SourceCard({
   index,
+  ext,
   file,
-  locator,
+  meta,
 }: {
   index: number;
+  ext: string;
   file: string;
-  locator: string;
+  meta: string;
 }) {
   return (
-    <li className="flex items-baseline gap-2 font-mono text-[11.5px] text-muted">
-      <span className="text-accent">[{index}]</span>
-      <span className="truncate text-fg/85">{file}</span>
-      <span className="text-muted/70">·</span>
-      <span className="truncate">{locator}</span>
-    </li>
+    <div className="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5 py-2">
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-subtle font-mono text-[10px] font-semibold text-accent">
+        {index}
+      </span>
+      <span
+        aria-hidden
+        className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line bg-card font-mono text-[9px] font-medium tracking-tight text-fg"
+      >
+        {ext}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-mono text-[12px] text-heading">{file}</p>
+        <p className="truncate font-mono text-[10.5px] text-muted">{meta}</p>
+      </div>
+    </div>
   );
 }
 

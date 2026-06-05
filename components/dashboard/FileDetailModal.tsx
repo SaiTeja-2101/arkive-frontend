@@ -1,23 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
   apiFetch,
   addFileToCollection,
   removeFileFromCollection,
-  createShareLink,
-  listShareLinks,
-  revokeShareLink,
   downloadFile,
   getFileDownloadUrl,
   type BackendCollection,
   type BackendCollectionSummary,
   type BackendFile,
-  type ShareLink,
 } from "@/lib/api";
 import { formatBytes, kindForName, type FileItem } from "./data";
+import { useDashboardOptional } from "./DashboardChrome";
 import { MarkdownAnswer } from "./MarkdownAnswer";
 import { Spinner } from "./Spinner";
 
@@ -53,7 +50,6 @@ export function FileDetailModal({
   open,
   file,
   onClose,
-  onDeleted,
   collections = [],
   onMembershipChanged,
 }: {
@@ -61,26 +57,24 @@ export function FileDetailModal({
   /** The list-row file that was clicked (id + name + kind). Full detail is fetched on open. */
   file: FileItem | null;
   onClose: () => void;
-  /** Called after a successful soft-delete so the parent can drop the row + refetch. */
-  onDeleted: (id: string) => void;
   /** All the user's collections (used to populate the "Add to collection" menu). */
   collections?: BackendCollectionSummary[];
   /** Called after the file's collection membership changes so counts refetch. */
   onMembershipChanged?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
+  // Optional: the viewer is also mounted on the Ask page (outside the workspace
+  // provider). There it degrades to view + download only.
+  const d = useDashboardOptional();
 
   const [state, setState] = useState<LoadState>("loading");
   const [detail, setDetail] = useState<BackendFile | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [memberBusy, setMemberBusy] = useState(false);
-  const [sharePanelOpen, setSharePanelOpen] = useState(false);
-  const [shares, setShares] = useState<ShareLink[] | null>(null);
-  const [shareBusy, setShareBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   const fileId = file?.id ?? null;
 
@@ -91,18 +85,24 @@ export function FileDetailModal({
         setState("loading");
         setDetail(null);
         setPreviewUrl(null);
-        setConfirmDelete(false);
         setBusy(false);
         setAddOpen(false);
         setMemberBusy(false);
-        setSharePanelOpen(false);
-        setShares(null);
-        setShareBusy(false);
-        setCopiedId(null);
+        setMoreOpen(false);
       }, 220);
       return () => window.clearTimeout(t);
     }
   }, [open]);
+
+  // Close the header "More" menu on outside click.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [moreOpen]);
 
   // Body scroll-lock + Esc to close (mirrors CreateCollectionDialog).
   useEffect(() => {
@@ -218,79 +218,7 @@ export function FileDetailModal({
     [fileId, onMembershipChanged],
   );
 
-  const handleOpenShare = useCallback(async () => {
-    if (!fileId) return;
-    setSharePanelOpen(true);
-    if (shares === null) {
-      try {
-        setShares(await listShareLinks(fileId));
-      } catch {
-        setShares([]);
-      }
-    }
-  }, [fileId, shares]);
-
-  const handleCreateShare = useCallback(async () => {
-    if (!fileId) return;
-    setShareBusy(true);
-    try {
-      const link = await createShareLink(fileId);
-      setShares((prev) => [link, ...(prev ?? [])]);
-      onMembershipChanged?.(); // a new share makes the file appear in "Shared"
-      try {
-        await navigator.clipboard.writeText(link.url);
-        setCopiedId(link.id);
-        window.setTimeout(() => setCopiedId(null), 1800);
-      } catch {
-        /* clipboard may be blocked; link is still shown for manual copy */
-      }
-    } catch {
-      /* best-effort */
-    } finally {
-      setShareBusy(false);
-    }
-  }, [fileId, onMembershipChanged]);
-
-  const handleCopyShare = useCallback(async (link: ShareLink) => {
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setCopiedId(link.id);
-      window.setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      /* clipboard blocked */
-    }
-  }, []);
-
-  const handleRevokeShare = useCallback(
-    async (id: string) => {
-      setShareBusy(true);
-      try {
-        await revokeShareLink(id);
-        setShares((prev) => prev?.filter((s) => s.id !== id) ?? null);
-        onMembershipChanged?.();
-      } catch {
-        /* best-effort */
-      } finally {
-        setShareBusy(false);
-      }
-    },
-    [onMembershipChanged],
-  );
-
-  const handleDelete = useCallback(async () => {
-    if (!fileId) return;
-    setBusy(true);
-    try {
-      await apiFetch(`/api/files/${fileId}`, { method: "DELETE" });
-      onDeleted(fileId);
-      onClose();
-    } catch {
-      setBusy(false);
-      setConfirmDelete(false);
-    }
-  }, [fileId, onDeleted, onClose]);
-
-  const name = detail?.name ?? file?.name ?? "";
+  const name = file?.name ?? detail?.name ?? "";
   const kind = file?.kind ?? (name ? kindForName(name) : "TXT");
   const kindLabel = previewKind(detail?.mime ?? "", Boolean(detail?.extractedText));
   const collection = detail?.collections?.[0]?.name ?? null;
@@ -340,7 +268,7 @@ export function FileDetailModal({
                   <h2 className="truncate font-mono text-[15px] tracking-[-0.002em] text-heading">
                     {name || "Loading…"}
                   </h2>
-                  <p className="mt-0.5 font-body text-[12.5px] text-muted">
+                  <p className="mt-0.5 font-body text-[12.5px] text-fg">
                     {detail
                       ? [
                           formatBytes(detail.size),
@@ -352,6 +280,72 @@ export function FileDetailModal({
                       : " "}
                   </p>
                 </div>
+
+                {/* Header "More" menu — Rename / Copy link / Delete (Drive-style).
+                    Only when the workspace context is present (hidden on Ask). */}
+                {d && (
+                <div ref={moreRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    aria-label="More actions"
+                    aria-haspopup="menu"
+                    aria-expanded={moreOpen}
+                    onClick={() => setMoreOpen((v) => !v)}
+                    disabled={state !== "ready" || !file}
+                    className={cn(
+                      "inline-grid h-8 w-8 place-items-center rounded-md outline-none",
+                      "text-muted transition-colors duration-200",
+                      "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
+                      moreOpen && "bg-card text-heading",
+                    )}
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden>
+                      <circle cx="12" cy="5" r="1.7" />
+                      <circle cx="12" cy="12" r="1.7" />
+                      <circle cx="12" cy="19" r="1.7" />
+                    </svg>
+                  </button>
+                  <AnimatePresence>
+                    {moreOpen && file && (
+                      <motion.div
+                        role="menu"
+                        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                        transition={{ duration: 0.16, ease: EASE }}
+                        className="absolute right-0 top-[calc(100%+6px)] z-20 w-[188px] overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_40px_-22px_rgba(0,0,0,0.55)]"
+                      >
+                        <MoreItem
+                          label="Rename"
+                          d="M4 20h4l10-10a2 2 0 0 0-2.8-2.8L5.2 17.2 4 20z"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            d.openRename(file);
+                          }}
+                        />
+                        <MoreItem
+                          label="Copy link"
+                          d="M9 15l6-6M10.5 6.5l1.2-1.2a3.5 3.5 0 0 1 5 5l-1.2 1.2M13.5 17.5l-1.2 1.2a3.5 3.5 0 0 1-5-5l1.2-1.2"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            d.openShare(file);
+                          }}
+                        />
+                        <div className="my-1 h-px bg-line/70" />
+                        <MoreItem
+                          label="Delete"
+                          d="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            d.requestDelete(file);
+                          }}
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+                )}
+
                 <button
                   type="button"
                   onClick={onClose}
@@ -402,111 +396,47 @@ export function FileDetailModal({
                 />
               )}
 
-              {/* Share panel */}
-              {state === "ready" && sharePanelOpen && (
-                <SharePanel
-                  shares={shares}
-                  busy={shareBusy}
-                  copiedId={copiedId}
-                  onCreate={handleCreateShare}
-                  onCopy={handleCopyShare}
-                  onRevoke={handleRevokeShare}
-                  onClose={() => setSharePanelOpen(false)}
-                />
-              )}
-
-              {/* Actions */}
-              <div className="flex items-center justify-between gap-2 border-t border-line/80 bg-bg/60 px-5 py-3.5">
-                {confirmDelete ? (
-                  <div className="flex w-full items-center justify-between gap-3">
-                    <span className="font-body text-[13.5px] text-heading">
-                      Move this file to Trash?
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(false)}
-                        disabled={busy}
-                        className={cn(
-                          "inline-flex h-9 items-center rounded-full px-3.5 outline-none",
-                          "font-body text-[13px] font-medium text-muted",
-                          "transition-colors duration-200 hover:text-heading",
-                          "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50",
-                        )}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        disabled={busy}
-                        className={cn(
-                          "inline-flex h-9 items-center rounded-full px-4 outline-none",
-                          "border border-line bg-card font-body text-[13px] font-medium text-heading",
-                          "transition-colors duration-200 hover:border-line-strong",
-                          "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50",
-                        )}
-                      >
-                        {busy ? "Deleting…" : "Yes, delete"}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(true)}
-                      disabled={state !== "ready"}
-                      className={cn(
-                        "inline-flex h-10 items-center rounded-full px-4 outline-none",
-                        "font-body text-[14px] font-medium text-muted",
-                        "transition-colors duration-200 hover:text-heading",
-                        "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
-                      )}
-                    >
-                      Delete
-                    </button>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleOpenShare}
-                        disabled={state !== "ready"}
-                        className={cn(
-                          "inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 outline-none",
-                          "font-body text-[14px] font-medium text-heading",
-                          "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-                          "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
-                          sharePanelOpen && "border-line-strong bg-card",
-                        )}
-                      >
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                          <circle cx="18" cy="5" r="2.5" />
-                          <circle cx="6" cy="12" r="2.5" />
-                          <circle cx="18" cy="19" r="2.5" />
-                          <path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6" />
-                        </svg>
-                        Share
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDownload}
-                        disabled={state !== "ready" || busy}
-                        className={cn(
-                          "inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 outline-none",
-                          "font-body text-[14px] font-medium text-accent-on",
-                          "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)]",
-                          "transition-[background-color,opacity] duration-200 hover:bg-accent-hover",
-                          "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
-                        )}
-                      >
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 4v10m0 0l-4-4m4 4l4-4M5 20h14" />
-                        </svg>
-                        {busy ? "Working…" : "Download"}
-                      </button>
-                    </div>
-                  </>
+              {/* Actions — Share (secondary) + Download (primary). Destructive
+                  actions live in the header "More" menu (Drive/Dropbox practice). */}
+              <div className="flex items-center justify-end gap-1.5 border-t border-line/80 bg-bg/60 px-5 py-3.5">
+                {d && (
+                  <button
+                    type="button"
+                    onClick={() => file && d.openShare(file)}
+                    disabled={state !== "ready" || !file}
+                    className={cn(
+                      "inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 outline-none",
+                      "font-body text-[14px] font-medium text-heading",
+                      "transition-colors duration-200 hover:border-line-strong hover:bg-card",
+                      "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
+                    )}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="18" cy="5" r="2.5" />
+                      <circle cx="6" cy="12" r="2.5" />
+                      <circle cx="18" cy="19" r="2.5" />
+                      <path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6" />
+                    </svg>
+                    Share
+                  </button>
                 )}
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={state !== "ready" || busy}
+                  className={cn(
+                    "inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 outline-none",
+                    "font-body text-[14px] font-medium text-accent-on",
+                    "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)]",
+                    "transition-[background-color,opacity] duration-200 hover:bg-accent-hover",
+                    "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
+                  )}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 4v10m0 0l-4-4m4 4l4-4M5 20h14" />
+                  </svg>
+                  {busy ? "Working…" : "Download"}
+                </button>
               </div>
             </motion.div>
           </div>
@@ -552,7 +482,7 @@ function CollectionBar({
       </span>
 
       {memberships.length === 0 && (
-        <span className="font-body text-[13px] text-muted">
+        <span className="font-body text-[13px] text-fg">
           Not in any collection yet.
         </span>
       )}
@@ -645,109 +575,33 @@ function CollectionBar({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Share panel — create / copy / revoke public links                          */
+/* Header "More" menu row                                                       */
 /* -------------------------------------------------------------------------- */
-function SharePanel({
-  shares,
-  busy,
-  copiedId,
-  onCreate,
-  onCopy,
-  onRevoke,
-  onClose,
+function MoreItem({
+  label,
+  d,
+  onClick,
 }: {
-  shares: ShareLink[] | null;
-  busy: boolean;
-  copiedId: string | null;
-  onCreate: () => void;
-  onCopy: (link: ShareLink) => void;
-  onRevoke: (id: string) => void;
-  onClose: () => void;
+  label: string;
+  d: string;
+  onClick: () => void;
 }) {
   return (
-    <div className="border-t border-line/80 bg-bg/40 px-5 py-3.5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
-            Public link
-          </span>
-          <span className="font-body text-[12.5px] text-muted">
-            anyone with the link can view &amp; download
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close share"
-          className="inline-grid h-7 w-7 place-items-center rounded-md text-muted outline-none transition-colors duration-150 hover:bg-card hover:text-heading"
-        >
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </div>
-
-      <div className="mt-3 flex flex-col gap-2">
-        {shares === null ? (
-          <span className="inline-flex items-center gap-2 font-mono text-[12px] text-muted">
-            <Spinner size={14} /> Loading links
-          </span>
-        ) : shares.length === 0 ? (
-          <p className="font-body text-[13px] text-muted">
-            No links yet. Create one to share this file.
-          </p>
-        ) : (
-          shares.map((s) => (
-            <div
-              key={s.id}
-              className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2"
-            >
-              <input
-                readOnly
-                value={s.url}
-                onFocus={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-fg outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => onCopy(s)}
-                className="inline-flex h-7 shrink-0 items-center rounded-md border border-line bg-card px-2.5 font-body text-[12.5px] font-medium text-heading outline-none transition-colors duration-150 hover:border-line-strong"
-              >
-                {copiedId === s.id ? "Copied" : "Copy"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRevoke(s.id)}
-                aria-label="Revoke link"
-                className="inline-grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted outline-none transition-colors duration-150 hover:bg-card hover:text-heading disabled:opacity-50"
-              >
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
-            </div>
-          ))
-        )}
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onCreate}
-          className={cn(
-            "inline-flex h-9 w-fit items-center gap-1.5 rounded-full bg-accent px-4 outline-none",
-            "font-body text-[13px] font-medium text-accent-on",
-            "transition-[background-color,opacity] duration-200 hover:bg-accent-hover",
-            "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
-          )}
-        >
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          {busy ? "Working…" : "Create link"}
-        </button>
-      </div>
-    </div>
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left outline-none",
+        "font-body text-[13.5px] text-heading transition-colors duration-150",
+        "hover:bg-card focus-visible:bg-card",
+      )}
+    >
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="text-muted">
+        <path d={d} />
+      </svg>
+      {label}
+    </button>
   );
 }
 

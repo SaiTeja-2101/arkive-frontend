@@ -46,7 +46,7 @@ const OLD_WAY: ReactNode[] = [
 
 const NEW_WAY: ReactNode[] = [
   <>
-    <Thought>the brief I wrote for the design review</Thought> — open in two
+    <Thought>the brief I wrote for the design review</Thought>, open in two
     seconds.
   </>,
   <>Duplicates flagged automatically. You pick which one to keep.</>,

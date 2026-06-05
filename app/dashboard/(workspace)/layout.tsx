@@ -48,6 +48,10 @@ export default async function WorkspaceLayout({
     "there";
   const firstName = fullName.split(/\s+/)[0] ?? fullName;
   const email = user.email ?? "";
+  const avatarUrl =
+    (user.user_metadata?.avatar_url as string | undefined) ??
+    (user.user_metadata?.picture as string | undefined) ??
+    null;
 
   const token = session?.access_token ?? "";
   const [filesBody, collectionsBody, suggestionsBody] = token
@@ -74,7 +78,7 @@ export default async function WorkspaceLayout({
 
   return (
     <DashboardChrome
-      user={{ name: fullName, email, firstName }}
+      user={{ name: fullName, email, firstName, avatarUrl }}
       initialFiles={initialFiles}
       initialCollections={collectionsBody.collections ?? []}
       initialSuggestions={suggestionsBody.suggestions ?? []}

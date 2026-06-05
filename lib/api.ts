@@ -33,6 +33,8 @@ export type BackendFile = {
 export type BackendCollectionSummary = BackendCollection & {
   createdAt: string;
   fileCount: number;
+  /** Number of direct subfolders (manual children). */
+  subfolderCount?: number;
   lastGrowAt: string | null;
   /** Parent folder id (null = top-level). Only manual collections nest. */
   parentId?: string | null;
@@ -123,6 +125,23 @@ export async function downloadFile(id: string): Promise<void> {
 /** Soft-delete a file (moves it to Trash). */
 export async function deleteFile(id: string): Promise<void> {
   await apiFetch(`/api/files/${id}`, { method: "DELETE" });
+}
+
+/** Rename a file's display name. Returns the updated { id, name }. */
+export async function renameFile(
+  id: string,
+  name: string,
+): Promise<{ id: string; name: string }> {
+  const body = await apiFetch<{ file: { id: string; name: string } }>(
+    `/api/files/${id}`,
+    { method: "PATCH", body: JSON.stringify({ name }) },
+  );
+  return body.file;
+}
+
+/** Permanently delete the account and all its data (irreversible). */
+export async function deleteAccount(): Promise<void> {
+  await apiFetch(`/api/me`, { method: "DELETE" });
 }
 
 /* -------------------------------------------------------------------------- */

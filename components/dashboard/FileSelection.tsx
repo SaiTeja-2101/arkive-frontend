@@ -10,6 +10,7 @@ import {
   type BackendCollectionSummary,
 } from "@/lib/api";
 import { Spinner } from "./Spinner";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -160,6 +161,7 @@ export function SelectionBar({
   };
 
   return (
+    <>
     <AnimatePresence>
       {count > 0 && (
         <motion.div
@@ -172,12 +174,12 @@ export function SelectionBar({
           <div
             ref={containerRef}
             className={cn(
-              "relative flex items-center gap-1 rounded-full pl-4 pr-1.5 py-1.5",
+              "relative flex items-center gap-1.5 rounded-full pl-5 pr-2 py-2",
               "border border-line bg-surface/95 backdrop-blur-xl",
               "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_6%,transparent)_inset,0_18px_40px_-18px_rgba(0,0,0,0.55),0_40px_80px_-30px_rgba(0,0,0,0.6)]",
             )}
           >
-            <span className="mr-1 font-mono text-[12.5px] tabular-nums text-heading">
+            <span className="mr-1.5 font-mono text-[14px] font-medium tabular-nums text-heading">
               {count} selected
             </span>
 
@@ -231,34 +233,14 @@ export function SelectionBar({
               glyph="M12 4v10m0 0l-4-4m4 4l4-4M5 20h14"
             />
 
-            {confirmDelete ? (
-              <div className="flex items-center gap-1 rounded-full bg-card px-1 py-0.5">
-                <span className="px-2 font-body text-[12.5px] text-heading">Delete?</span>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete()}
-                  disabled={busy === "delete"}
-                  className="inline-flex h-8 items-center rounded-full border border-line bg-surface px-3 font-body text-[12.5px] font-medium text-heading outline-none hover:border-line-strong disabled:opacity-50"
-                >
-                  {busy === "delete" ? "…" : "Yes"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="inline-flex h-8 items-center rounded-full px-2.5 font-body text-[12.5px] text-muted outline-none hover:text-heading"
-                >
-                  No
-                </button>
-              </div>
-            ) : (
-              <BarButton
-                label="Delete"
-                onClick={() => setConfirmDelete(true)}
-                glyph="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5"
-              />
-            )}
+            <BarButton
+              label="Delete"
+              onClick={() => setConfirmDelete(true)}
+              busy={busy === "delete"}
+              glyph="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5"
+            />
 
-            <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
+            <span aria-hidden className="mx-0.5 h-6 w-px bg-line" />
             <button
               type="button"
               onClick={onClear}
@@ -273,6 +255,21 @@ export function SelectionBar({
         </motion.div>
       )}
     </AnimatePresence>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={count === 1 ? "Move to Trash?" : `Move ${count} files to Trash?`}
+        body={
+          count === 1
+            ? "This file will be moved to Trash. You can restore it later."
+            : "These files will be moved to Trash. You can restore them later."
+        }
+        confirmLabel="Move to Trash"
+        busy={busy === "delete"}
+        onConfirm={() => void handleDelete()}
+        onClose={() => busy !== "delete" && setConfirmDelete(false)}
+      />
+    </>
   );
 }
 
@@ -293,16 +290,16 @@ function BarButton({
       onClick={onClick}
       disabled={busy}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-full px-3 outline-none",
-        "font-body text-[13px] font-medium text-fg",
+        "inline-flex h-9 items-center gap-2 rounded-full px-3.5 outline-none",
+        "font-body text-[14px] font-medium text-fg",
         "transition-colors duration-200 hover:bg-card hover:text-heading",
         "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60",
       )}
     >
       {busy ? (
-        <Spinner size={14} />
+        <Spinner size={15} />
       ) : (
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
           <path d={glyph} />
         </svg>
       )}

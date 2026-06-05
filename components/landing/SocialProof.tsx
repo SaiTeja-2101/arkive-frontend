@@ -5,12 +5,11 @@ import { cn } from "@/lib/utils";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
-const INSTITUTIONS = [
-  "IIITDM",
-  "IIT Bombay",
-  "NIT Trichy",
-  "BITS Pilani",
-  "VIT",
+const VALUES = [
+  "Private by default",
+  "Search by meaning",
+  "Your files stay yours",
+  "No folder upkeep",
 ] as const;
 
 export function SocialProof() {
@@ -37,7 +36,7 @@ export function SocialProof() {
 
   return (
     <section
-      aria-label="Trusted by students at top engineering institutes"
+      aria-label="Built for students and researchers"
       className="relative"
     >
       <motion.div
@@ -59,10 +58,10 @@ export function SocialProof() {
               "font-body text-[15px] font-normal leading-[1.5] tracking-[-0.005em] text-muted",
             )}
           >
-            Trusted by students at
+            Built for students &amp; researchers
           </motion.p>
 
-          {/* Names — inline, weight-contrast against the label,
+          {/* Honest value signals — inline, weight-contrast against the label,
               separated by hairline mid-dots. No pills, no borders. */}
           <ul
             className={cn(
@@ -70,7 +69,7 @@ export function SocialProof() {
               "md:col-span-8 md:justify-end lg:col-span-9",
             )}
           >
-            {INSTITUTIONS.map((name, i) => (
+            {VALUES.map((name, i) => (
               <motion.li
                 key={name}
                 variants={fadeUp}
@@ -85,7 +84,7 @@ export function SocialProof() {
                 >
                   {name}
                 </span>
-                {i < INSTITUTIONS.length - 1 && (
+                {i < VALUES.length - 1 && (
                   <span
                     aria-hidden
                     className="ml-3 select-none font-body text-[15px] leading-none text-fg/20"

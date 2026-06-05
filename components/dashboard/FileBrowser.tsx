@@ -17,6 +17,7 @@ import {
 } from "./data";
 import type { BackendCollectionSummary } from "@/lib/api";
 import { SelectCheck } from "./FileSelection";
+import { FileActionsMenu } from "./FileActionsMenu";
 
 const COLLECTION_HINTS: Record<string, string> = {
   resumes: "CVs, resumes, cover letters",
@@ -169,9 +170,11 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
 /* Hover actions                                                               */
 /* -------------------------------------------------------------------------- */
 function HoverActions({
+  file,
   onOpen,
   onDownload,
 }: {
+  file: FileItem;
   onOpen: () => void;
   onDownload: () => void;
 }) {
@@ -222,6 +225,7 @@ function HoverActions({
           </svg>
         </button>
       ))}
+      <FileActionsMenu file={file} />
     </div>
   );
 }
@@ -323,7 +327,7 @@ export function FileRow({
           {file.opened}
         </span>
 
-        <HoverActions onOpen={onOpen} onDownload={onDownload} />
+        <HoverActions file={file} onOpen={onOpen} onDownload={onDownload} />
       </div>
     </li>
   );
@@ -520,9 +524,15 @@ export function FileCard({
       )}
       <div className="flex items-start justify-between gap-2">
         <FileTile kind={file.kind} size={38} thumbUrl={file.thumbUrl} />
-        <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
-          {file.size}
-        </span>
+        <div className="relative h-9 shrink-0">
+          {/* Size shows by default; the ⋮ menu fades in on hover/focus in its place. */}
+          <span className="absolute right-0 top-0.5 font-mono text-[12px] tabular-nums text-muted transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0">
+            {file.size}
+          </span>
+          <div className="absolute right-0 top-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+            <FileActionsMenu file={file} compact />
+          </div>
+        </div>
       </div>
 
       <div className="flex min-w-0 flex-col">

@@ -37,7 +37,7 @@ const PLANS: Plan[] = [
       "5 GB storage",
       "Semantic search",
       "AI auto-categorization",
-      "Sync on one device",
+      "Cross-file Q&A",
       "Community support",
     ],
   },
@@ -45,17 +45,16 @@ const PLANS: Plan[] = [
     id: "pro",
     name: "Pro",
     tagline: "For everyday creators and researchers.",
-    monthly: 4,
-    annualMonthly: 3,
+    monthly: 8,
+    annualMonthly: 6,
     suffix: "/mo",
     cta: "Upgrade to Pro",
     highlighted: true,
     features: [
       "200 GB storage",
-      "Cross-file Q&A with citations",
-      "Duplicate detection",
-      "Smart cleanup suggestions",
-      "Unlimited device sync",
+      "Everything in Free",
+      "Duplicate detection & cleanup",
+      "Public share links",
       "Priority email support",
     ],
   },
@@ -66,7 +65,7 @@ const PLANS: Plan[] = [
     monthly: 9,
     annualMonthly: 7,
     suffix: "/user /mo",
-    cta: "Talk to sales",
+    cta: "Coming soon",
     features: [
       "1 TB per member",
       "Shared archives & permissions",
@@ -320,23 +319,34 @@ function PlanCard({
         </AnimatePresence>
       </div>
 
-      {/* CTA */}
-      <motion.a
-        href={plan.id === "team" ? "#contact" : "#get-started"}
-        whileHover={reduceMotion ? undefined : { scale: 1.01 }}
-        whileTap={reduceMotion ? undefined : { scale: 0.99 }}
-        transition={{ duration: 0.15, ease: EASE }}
-        className={cn(
-          "mt-6 inline-flex h-10 items-center justify-center rounded-full px-4 font-body text-[13.5px] font-medium outline-none",
-          "transition-colors duration-200",
-          "focus-visible:ring-2 focus-visible:ring-accent/40",
-          plan.highlighted
-            ? "bg-accent text-accent-on hover:bg-accent-hover"
-            : "border border-line bg-transparent text-fg hover:border-line-strong hover:text-heading",
-        )}
-      >
-        {plan.cta}
-      </motion.a>
+      {/* CTA — Team is presentational ("Coming soon"), so it's non-interactive. */}
+      {plan.id === "team" ? (
+        <span
+          className={cn(
+            "mt-6 inline-flex h-10 cursor-default items-center justify-center rounded-full px-4",
+            "border border-dashed border-line bg-transparent font-body text-[13.5px] font-medium text-muted",
+          )}
+        >
+          {plan.cta}
+        </span>
+      ) : (
+        <motion.a
+          href="#get-started"
+          whileHover={reduceMotion ? undefined : { scale: 1.01 }}
+          whileTap={reduceMotion ? undefined : { scale: 0.99 }}
+          transition={{ duration: 0.15, ease: EASE }}
+          className={cn(
+            "mt-6 inline-flex h-10 items-center justify-center rounded-full px-4 font-body text-[13.5px] font-medium outline-none",
+            "transition-colors duration-200",
+            "focus-visible:ring-2 focus-visible:ring-accent/40",
+            plan.highlighted
+              ? "bg-accent text-accent-on hover:bg-accent-hover"
+              : "border border-line bg-transparent text-fg hover:border-line-strong hover:text-heading",
+          )}
+        >
+          {plan.cta}
+        </motion.a>
+      )}
 
       {/* Divider */}
       <div className="my-8 h-px bg-line" />
@@ -380,7 +390,7 @@ function prevTier(id: Plan["id"]) {
 function billingHint(plan: Plan, annual: boolean) {
   const perUser = plan.suffix.includes("user");
   if (plan.monthly === 0 && plan.annualMonthly === 0) {
-    return "free forever — no card required";
+    return "free forever · no card required";
   }
   if (!annual) {
     return perUser ? "billed monthly · per user" : "billed monthly";

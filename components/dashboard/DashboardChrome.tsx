@@ -17,9 +17,11 @@ import {
   addFileToCollection,
   apiFetch,
   createCollection,
+  deleteFile,
   downloadFile,
   getStorage,
   markFileOpened,
+  renameFile,
   type BackendCollectionSummary,
   type BackendFile,
   type BackendSuggestion,
@@ -33,6 +35,9 @@ import { UploadSheet } from "./UploadSheet";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
 import { DuplicateReviewModal } from "./DuplicateReviewModal";
 import { FileDetailModal } from "./FileDetailModal";
+import { ShareDialog } from "./ShareDialog";
+import { RenameDialog } from "./RenameDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import {
   backendToFileItem,
   formatBytes,
@@ -438,7 +443,7 @@ function UploadStatusPill({
 /* Dashboard context — shared across every workspace route                     */
 /* -------------------------------------------------------------------------- */
 export type DashboardContextValue = {
-  user: { name: string; email: string; firstName: string };
+  user: { name: string; email: string; firstName: string; avatarUrl?: string | null };
   files: FileItem[];
   homeFiles: FileItem[];
   collections: BackendCollectionSummary[];
@@ -448,6 +453,12 @@ export type DashboardContextValue = {
   sharedReloadKey: number;
   openFile: (file: FileItem) => void;
   downloadFile: (file: FileItem) => void;
+  /** Open the public copy-link share dialog for a file. */
+  openShare: (file: FileItem) => void;
+  /** Open the rename dialog for a file. */
+  openRename: (file: FileItem) => void;
+  /** Ask to delete a file (opens the move-to-Trash confirm dialog). */
+  requestDelete: (file: FileItem) => void;
   openCollection: (collectionId: string) => void;
   goToCollections: () => void;
   openUpload: () => void;
@@ -468,6 +479,8 @@ export type DashboardContextValue = {
   /** Increments on any folder mutation so an open folder page reloads live. */
   collectionsVersion: number;
   notifyCollectionsChanged: () => void;
+  /** Increments on any per-file mutation (rename / delete) for live list reloads. */
+  filesVersion: number;
 };
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
@@ -476,6 +489,15 @@ export function useDashboard(): DashboardContextValue {
   const ctx = useContext(DashboardContext);
   if (!ctx) throw new Error("useDashboard must be used within <DashboardChrome>");
   return ctx;
+}
+
+/**
+ * Like {@link useDashboard} but returns null instead of throwing when used
+ * outside the workspace provider (e.g. the Ask chrome). Surfaces that can be
+ * mounted in either place — the file viewer — use this to degrade gracefully.
+ */
+export function useDashboardOptional(): DashboardContextValue | null {
+  return useContext(DashboardContext);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -488,7 +510,7 @@ export function DashboardChrome({
   initialSuggestions = [],
   children,
 }: {
-  user: { name: string; email: string; firstName: string };
+  user: { name: string; email: string; firstName: string; avatarUrl?: string | null };
   initialFiles: FileItem[];
   initialCollections?: BackendCollectionSummary[];
   initialSuggestions?: BackendSuggestion[];
@@ -510,6 +532,19 @@ export function DashboardChrome({
     () => setCollectionsVersion((v) => v + 1),
     [],
   );
+  // Bumped on any per-file mutation (rename / delete) so views holding their
+  // own local file lists (Recent / Shared / Collection-detail) reload live.
+  const [filesVersion, setFilesVersion] = useState(0);
+  const notifyFilesChanged = useCallback(
+    () => setFilesVersion((v) => v + 1),
+    [],
+  );
+  // Global file-action overlays (kebab + viewer share / rename / delete-confirm).
+  const [shareTarget, setShareTarget] = useState<FileItem | null>(null);
+  const [renameTarget, setRenameTarget] = useState<FileItem | null>(null);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<FileItem | null>(null);
+  const [confirmDeleteBusy, setConfirmDeleteBusy] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorageState(
     "arkive.sidebar.collapsed",
     false,
@@ -566,11 +601,19 @@ export function DashboardChrome({
   const openFile = useCallback((file: FileItem) => {
     setFileDetail(file);
     const nowIso = new Date().toISOString();
-    setFiles((prev) =>
-      prev.map((f) =>
-        f.id === file.id ? { ...f, lastOpenedAt: nowIso, opened: "just now" } : f,
-      ),
-    );
+    setFiles((prev) => {
+      const exists = prev.some((f) => f.id === file.id);
+      if (exists) {
+        return prev.map((f) =>
+          f.id === file.id
+            ? { ...f, lastOpenedAt: nowIso, opened: "just now" }
+            : f,
+        );
+      }
+      // Opened from a collection / search and not in the Home list yet — add it
+      // so it shows up in Recent and the Home "recently opened" surface too.
+      return [{ ...file, lastOpenedAt: nowIso, opened: "just now" }, ...prev];
+    });
     void markFileOpened(file.id).catch(() => {});
   }, []);
 
@@ -600,8 +643,63 @@ export function DashboardChrome({
       void refetchCollections();
       void refetchSuggestions();
       void refetchStorage();
+      notifyFilesChanged();
     },
-    [refetchCollections, refetchSuggestions, refetchStorage],
+    [refetchCollections, refetchSuggestions, refetchStorage, notifyFilesChanged],
+  );
+
+  // Reflect a rename everywhere the file might be showing right now: the Home /
+  // Recent list, the open viewer, and (via filesVersion) the per-view lists.
+  const onFileRenamed = useCallback(
+    (id: string, name: string) => {
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name } : f)));
+      setFileDetail((prev) => (prev && prev.id === id ? { ...prev, name } : prev));
+      notifyFilesChanged();
+    },
+    [notifyFilesChanged],
+  );
+
+  // Kebab / viewer actions → open the matching global dialog.
+  const openShare = useCallback((file: FileItem) => setShareTarget(file), []);
+  const openRename = useCallback((file: FileItem) => setRenameTarget(file), []);
+  const requestDelete = useCallback(
+    (file: FileItem) => setConfirmDeleteTarget(file),
+    [],
+  );
+
+  const handleConfirmDelete = useCallback(async () => {
+    const target = confirmDeleteTarget;
+    if (!target) return;
+    setConfirmDeleteBusy(true);
+    try {
+      await deleteFile(target.id);
+      onFileDeleted(target.id);
+      // If the file is open in the viewer, close it.
+      setFileDetail((prev) => (prev && prev.id === target.id ? null : prev));
+      setConfirmDeleteTarget(null);
+    } catch (e) {
+      console.error("delete file failed", e);
+    } finally {
+      setConfirmDeleteBusy(false);
+    }
+  }, [confirmDeleteTarget, onFileDeleted]);
+
+  const handleRenameSave = useCallback(
+    async (name: string) => {
+      const target = renameTarget;
+      if (!target) return;
+      setRenameBusy(true);
+      try {
+        await renameFile(target.id, name);
+        onFileRenamed(target.id, name);
+        setRenameTarget(null);
+      } catch (e) {
+        console.error("rename file failed", e);
+      } finally {
+        setRenameBusy(false);
+      }
+    },
+    [renameTarget, onFileRenamed],
   );
 
   const openPalette = useCallback((seed = "") => {
@@ -748,6 +846,9 @@ export function DashboardChrome({
     sharedReloadKey,
     openFile,
     downloadFile: downloadFileItem,
+    openShare,
+    openRename,
+    requestDelete,
     openCollection,
     goToCollections: () => router.push("/dashboard/collections"),
     openUpload: () => setUploadOpen(true),
@@ -768,6 +869,7 @@ export function DashboardChrome({
     bumpSharedReload: () => setSharedReloadKey((k) => k + 1),
     collectionsVersion,
     notifyCollectionsChanged,
+    filesVersion,
   };
 
   return (
@@ -891,12 +993,41 @@ export function DashboardChrome({
           open={fileDetail !== null}
           file={fileDetail}
           onClose={() => setFileDetail(null)}
-          onDeleted={onFileDeleted}
           collections={collections}
           onMembershipChanged={() => {
             void refetchCollections();
             setSharedReloadKey((k) => k + 1);
           }}
+        />
+
+        <ShareDialog
+          open={shareTarget !== null}
+          file={shareTarget}
+          onClose={() => setShareTarget(null)}
+          onChanged={() => setSharedReloadKey((k) => k + 1)}
+        />
+
+        <RenameDialog
+          open={renameTarget !== null}
+          currentName={renameTarget?.name ?? ""}
+          busy={renameBusy}
+          onSave={handleRenameSave}
+          onClose={() => !renameBusy && setRenameTarget(null)}
+        />
+
+        <ConfirmDialog
+          open={confirmDeleteTarget !== null}
+          title="Move to Trash?"
+          body={
+            <>
+              <span className="font-mono text-fg">{confirmDeleteTarget?.name}</span>{" "}
+              will be moved to Trash. You can restore it later.
+            </>
+          }
+          confirmLabel="Move to Trash"
+          busy={confirmDeleteBusy}
+          onConfirm={handleConfirmDelete}
+          onClose={() => !confirmDeleteBusy && setConfirmDeleteTarget(null)}
         />
 
         <AnimatePresence>

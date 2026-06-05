@@ -1,14 +1,7 @@
 "use client";
 
-import { ComingSoonView } from "@/components/dashboard/DashboardViews";
+import { SettingsView } from "@/components/dashboard/SettingsView";
 
 export default function SettingsPage() {
-  return (
-    <ComingSoonView
-      eyebrow="Settings"
-      title="Your space,"
-      accentWord="your rules."
-      note="Profile, appearance, and storage controls are on the way."
-    />
-  );
+  return <SettingsView />;
 }

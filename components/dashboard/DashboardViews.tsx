@@ -20,6 +20,7 @@ import { FileRow, FileCard, FileTile } from "./FileBrowser";
 import { Spinner } from "./Spinner";
 import { useFileSelection, SelectionBar } from "./FileSelection";
 import { useDashboard } from "./DashboardChrome";
+import { ConfirmDialog } from "./ConfirmDialog";
 import {
   backendToFileItem,
   formatBytes,
@@ -163,6 +164,7 @@ export function RecentView({
   onChanged?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
+  const { filesVersion } = useDashboard();
   const [files, setFiles] = useState<FileItem[] | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const sel = useFileSelection();
@@ -179,7 +181,7 @@ export function RecentView({
     return () => {
       live = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, filesVersion]);
 
   const handleBulk = (action: "deleted" | "added") => {
     if (action === "deleted") {
@@ -192,7 +194,7 @@ export function RecentView({
 
   return (
     <section>
-      <ViewHeader eyebrow="Recent" title="Recent" />
+      <ViewHeader eyebrow="Recent" title="Recently opened," accentWord="roughly." />
       {files === null ? (
         <LoadingRows />
       ) : files.length === 0 ? (
@@ -247,6 +249,7 @@ export function SharedView({
   reloadKey?: number;
 }) {
   const reduceMotion = useReducedMotion();
+  const { filesVersion } = useDashboard();
   const [files, setFiles] = useState<FileItem[] | null>(null);
 
   useEffect(() => {
@@ -262,11 +265,11 @@ export function SharedView({
     return () => {
       live = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, filesVersion]);
 
   return (
     <section>
-      <ViewHeader eyebrow="Shared" title="Shared" />
+      <ViewHeader eyebrow="Shared" title="Links you've handed," accentWord="out." />
       {files === null ? (
         <LoadingRows />
       ) : files.length === 0 ? (
@@ -307,6 +310,21 @@ export function SharedView({
 /* -------------------------------------------------------------------------- */
 /* Trash — soft-deleted files with Restore / Delete-forever                    */
 /* -------------------------------------------------------------------------- */
+const TRASH_RETENTION_DAYS = 30;
+
+/** Human "deletes in N days" label from a soft-delete timestamp. */
+function purgeLabel(deletedAt: string | null): { text: string; className: string } {
+  if (!deletedAt) return { text: "", className: "text-muted" };
+  const days = Math.floor((Date.now() - new Date(deletedAt).getTime()) / 86_400_000);
+  const remaining = TRASH_RETENTION_DAYS - days;
+  if (remaining <= 0) return { text: "deletes soon", className: "text-accent" };
+  if (remaining === 1) return { text: "deletes tomorrow", className: "text-accent" };
+  return {
+    text: `deletes in ${remaining} days`,
+    className: remaining <= 5 ? "text-accent" : "text-muted",
+  };
+}
+
 export function TrashView({ onChanged }: { onChanged?: () => void }) {
   const [files, setFiles] = useState<BackendFile[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -333,7 +351,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
     } catch (e) {
       setError(
         (e as Error).message === "duplicate_exists"
-          ? "An identical file already exists — can't restore this copy."
+          ? "An identical file already exists, so this copy can't be restored."
           : "Couldn't restore that file.",
       );
     } finally {
@@ -358,7 +376,11 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <section>
-      <ViewHeader eyebrow="Trash" title="Trash" />
+      <ViewHeader eyebrow="Trash" title="Deleted, still" accentWord="recoverable." />
+
+      <p className="mt-3 font-body text-[13px] text-muted">
+        Items in Trash are deleted for good after 30 days.
+      </p>
 
       {error && (
         <p className="mt-4 rounded-lg border border-line bg-card px-3 py-2 font-mono text-[12.5px] text-fg">
@@ -407,64 +429,61 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                   </p>
                   <p className="mt-1 font-mono text-[12px] tracking-tight text-muted">
                     {formatBytes(f.size)}
+                    <span aria-hidden className="mx-1.5 text-muted/50">·</span>
+                    <span className={purgeLabel(f.deletedAt).className}>
+                      {purgeLabel(f.deletedAt).text}
+                    </span>
                   </p>
                 </div>
 
-                {isConfirming ? (
-                  <div className="flex items-center gap-2">
-                    <span className="hidden font-body text-[12.5px] text-muted sm:inline">
-                      Delete forever?
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handlePurge(f.id)}
-                      className="inline-flex h-8 items-center rounded-lg border border-line bg-card px-3 font-body text-[13px] font-medium text-heading outline-none transition-colors duration-200 hover:border-line-strong disabled:opacity-60"
-                    >
-                      {busy ? "Deleting…" : "Yes, delete"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setConfirmPurge(null)}
-                      className="inline-flex h-8 items-center rounded-lg px-2.5 font-body text-[13px] text-muted outline-none transition-colors duration-200 hover:text-heading"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleRestore(f.id)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 font-body text-[13px] font-medium text-heading outline-none transition-colors duration-200 hover:border-line-strong hover:bg-card disabled:opacity-60"
-                    >
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M4 9a8 8 0 1 1-1.5 4.5" />
-                        <path d="M4 4v5h5" />
-                      </svg>
-                      {busy ? "…" : "Restore"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label="Delete forever"
-                      onClick={() => setConfirmPurge(f.id)}
-                      className="inline-grid h-8 w-8 place-items-center rounded-lg text-muted outline-none transition-colors duration-200 hover:bg-card hover:text-heading disabled:opacity-60"
-                    >
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" />
-                        <path d="M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleRestore(f.id)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 font-body text-[13px] font-medium text-heading outline-none transition-colors duration-200 hover:border-line-strong hover:bg-card disabled:opacity-60"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 9a8 8 0 1 1-1.5 4.5" />
+                      <path d="M4 4v5h5" />
+                    </svg>
+                    {busy && !isConfirming ? "…" : "Restore"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label="Delete forever"
+                    onClick={() => setConfirmPurge(f.id)}
+                    className="inline-grid h-8 w-8 place-items-center rounded-lg text-muted outline-none transition-colors duration-200 hover:bg-card hover:text-heading disabled:opacity-60"
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" />
+                      <path d="M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5" />
+                    </svg>
+                  </button>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={confirmPurge !== null}
+        title="Delete forever?"
+        body={
+          <>
+            <span className="font-mono text-fg">
+              {files?.find((f) => f.id === confirmPurge)?.name ?? "This file"}
+            </span>{" "}
+            will be permanently deleted. This can&apos;t be undone.
+          </>
+        }
+        confirmLabel="Delete forever"
+        busy={busyId !== null && busyId === confirmPurge}
+        onConfirm={() => confirmPurge && handlePurge(confirmPurge)}
+        onClose={() => busyId === null && setConfirmPurge(null)}
+      />
     </section>
   );
 }
@@ -500,6 +519,48 @@ function CardGridSkeleton({ count = 8 }: { count?: number }) {
   );
 }
 
+/* Skeleton shaped like the real folder-detail view (breadcrumb → header → toolbar → grids). */
+function FolderDetailSkeleton() {
+  return (
+    <section>
+      {/* breadcrumb */}
+      <div className="flex items-center gap-2">
+        <span className="h-3 w-24 animate-pulse rounded bg-card" />
+        <span className="h-3 w-3 animate-pulse rounded bg-card" />
+        <span className="h-3 w-20 animate-pulse rounded bg-card" />
+      </div>
+      {/* header + toolbar */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <span className="h-12 w-12 animate-pulse rounded-xl bg-card" />
+          <div className="flex flex-col gap-2">
+            <span className="h-6 w-56 animate-pulse rounded bg-card" />
+            <span className="h-3 w-40 animate-pulse rounded bg-card" />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-10 w-24 animate-pulse rounded-full bg-card" />
+          <span className="h-10 w-28 animate-pulse rounded-full bg-card" />
+          <span className="h-10 w-10 animate-pulse rounded-full bg-card" />
+        </div>
+      </div>
+      {/* folders + files */}
+      <div className="mt-7">
+        <span className="block h-3 w-16 animate-pulse rounded bg-card" />
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex h-[74px] items-center gap-3 rounded-xl border border-line bg-surface p-4">
+              <span className="h-10 w-10 animate-pulse rounded-lg bg-card" />
+              <span className="h-3.5 flex-1 animate-pulse rounded bg-card" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <CardGridSkeleton count={4} />
+    </section>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Collections grid — real collections, clickable, + create-your-own           */
 /* -------------------------------------------------------------------------- */
@@ -532,7 +593,8 @@ export function CollectionsGridView({
     <section>
       <ViewHeader
         eyebrow="Collections"
-        title="Collections"
+        title="Grouped,"
+        accentWord="without asking."
         right={
           onNewCollection && (
             <button
@@ -588,6 +650,7 @@ function CollectionGridCard({
 }) {
   const reduceMotion = useReducedMotion();
   const isAuto = c.kind === "auto";
+  const items = c.fileCount + (c.subfolderCount ?? 0);
   return (
     <motion.button
       type="button"
@@ -629,7 +692,7 @@ function CollectionGridCard({
       </span>
       <div className="mt-5 flex w-full items-center justify-between border-t border-line/60 pt-3">
         <span className="font-mono text-[12px] tabular-nums text-fg">
-          {c.fileCount} item{c.fileCount === 1 ? "" : "s"}
+          {items} item{items === 1 ? "" : "s"}
         </span>
         <span
           aria-hidden
@@ -678,6 +741,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const prevIdRef = useRef(collectionId);
+  const loadedRef = useRef(false);
   useEffect(() => {
     let live = true;
     const isNav = prevIdRef.current !== collectionId;
@@ -685,10 +749,13 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
     if (isNav) {
       setState(null);
       setNotFound(false);
+      loadedRef.current = false;
     }
     getCollectionFiles(collectionId)
       .then(({ collection, folders, breadcrumb, files }) => {
         if (!live) return;
+        loadedRef.current = true;
+        setNotFound(false);
         setState({
           name: collection.name,
           kind: collection.kind,
@@ -700,14 +767,20 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
           totalBytes: files.reduce((sum, f) => sum + Number(f.size ?? 0), 0),
         });
       })
-      .catch(() => {
-        if (live && isNav) setNotFound(true);
+      .catch((err) => {
+        // Surface failures on first load (no data yet) instead of an endless
+        // skeleton. A failed *silent* refresh (we already have data) is ignored.
+        if (live && !loadedRef.current) {
+          console.error("[collection] load failed", err);
+          setNotFound(true);
+        }
       });
     return () => {
       live = false;
     };
     // d.collectionsVersion → silent refresh after an upload / new folder.
-  }, [collectionId, reloadKey, d.collectionsVersion]);
+    // d.filesVersion → silent refresh after a file rename / delete.
+  }, [collectionId, reloadKey, d.collectionsVersion, d.filesVersion]);
 
   const existingIds = useMemo(
     () => new Set((state?.files ?? []).map((f) => f.id)),
@@ -798,16 +871,9 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
     );
   }
 
-  // Loading — a clean skeleton (no awkward "One moment …").
+  // Loading — a skeleton shaped like the real folder view.
   if (state === null) {
-    return (
-      <section>
-        <BackToCollections onClick={d.goToCollections} />
-        <div className="h-3 w-40 animate-pulse rounded bg-card" />
-        <div className="mt-3 h-7 w-64 animate-pulse rounded bg-card" />
-        <CardGridSkeleton />
-      </section>
-    );
+    return <FolderDetailSkeleton />;
   }
 
   const isManual = state.kind === "manual";
@@ -917,9 +983,9 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
           </div>
         </div>
 
-        {/* Toolbar */}
-        <div className="flex items-center gap-1.5">
-          {isManual && !renaming && (
+        {/* Toolbar — both kinds can upload / add (auto is add-only: no rename/delete) */}
+        <div className="flex items-center gap-2">
+          {!renaming && (
             <>
               <ToolbarButton
                 primary
@@ -932,30 +998,39 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
                 onClick={() => d.openCreateCollection(collectionId)}
                 glyph="M4 9.5h5l1.6-2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10.5a1 1 0 0 1 1-1zM11.5 14.5h5M14 12v5"
               />
-              <ToolbarIcon
-                label="Upload folder"
-                onClick={() => folderInputRef.current?.click()}
-                glyph="M4 9.5h5l1.6-2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10.5a1 1 0 0 1 1-1zM12 16v-4M10 14l2-2 2 2"
+              <MoreMenu
+                items={[
+                  {
+                    label: "Upload a folder",
+                    glyph: "M4 9.5h5l1.6-2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10.5a1 1 0 0 1 1-1zM12 16v-4M10 14l2-2 2 2",
+                    onClick: () => folderInputRef.current?.click(),
+                  },
+                  {
+                    label: "Add existing files",
+                    glyph: "M9 12h6M12 9v6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+                    onClick: () => setAddOpen(true),
+                  },
+                  ...(isManual
+                    ? [
+                        {
+                          label: "Rename folder",
+                          glyph: "M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3zM13.5 6.5l3 3",
+                          onClick: () => {
+                            setDraftName(state.name);
+                            setRenaming(true);
+                          },
+                        },
+                        {
+                          label: "Delete folder",
+                          glyph: "M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5",
+                          danger: true,
+                          onClick: () => setConfirmDelete(true),
+                        },
+                      ]
+                    : []),
+                ]}
               />
-              <ToolbarIcon
-                label="Add existing files"
-                onClick={() => setAddOpen(true)}
-                glyph="M9 12h6M12 9v6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"
-              />
-              <ToolbarIcon
-                label="Rename folder"
-                onClick={() => {
-                  setDraftName(state.name);
-                  setRenaming(true);
-                }}
-                glyph="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3zM13.5 6.5l3 3"
-              />
-              <ToolbarIcon
-                label="Delete folder"
-                onClick={() => setConfirmDelete(true)}
-                glyph="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5"
-              />
-              <span aria-hidden className="mx-1 h-6 w-px bg-line" />
+              <span aria-hidden className="mx-0.5 h-6 w-px bg-line" />
             </>
           )}
           <ViewToggleMini view={view} onChange={setView} />
@@ -965,7 +1040,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
       {confirmDelete && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card/60 px-4 py-3">
           <span className="font-body text-[13.5px] text-heading">
-            Delete this folder? Files inside it are kept — only the grouping is removed.
+            Delete this folder? Files inside it are kept; only the grouping is removed.
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -988,19 +1063,17 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
         </div>
       )}
 
-      {/* Contents — drag-and-drop target for manual folders */}
+      {/* Contents — drag-and-drop target (both kinds can add files) */}
       <div
         onDragOver={(e) => {
-          if (isManual) {
-            e.preventDefault();
-            setDragOver(true);
-          }
+          e.preventDefault();
+          setDragOver(true);
         }}
         onDragLeave={() => setDragOver(false)}
-        onDrop={isManual ? onDropFiles : undefined}
+        onDrop={onDropFiles}
         className="relative mt-6"
       >
-        {isManual && dragOver && (
+        {dragOver && (
           <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-2xl border-2 border-dashed border-accent-border bg-accent-subtle/40 backdrop-blur-[1px]">
             <span className="font-body text-[15px] font-semibold text-accent">
               Drop to upload here
@@ -1010,7 +1083,6 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
 
         {isEmpty ? (
           <DropZoneEmpty
-            manual={isManual}
             onUpload={() => fileInputRef.current?.click()}
             onNewFolder={() => d.openCreateCollection(collectionId)}
           />
@@ -1224,15 +1296,15 @@ function ToolbarButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-full px-3.5 outline-none",
-        "font-body text-[13px] font-medium transition-colors duration-200",
+        "inline-flex h-10 items-center gap-2 rounded-full px-4 outline-none",
+        "font-body text-[14px] font-semibold tracking-[-0.005em] transition-colors duration-200",
         "focus-visible:ring-2 focus-visible:ring-accent/40",
         primary
           ? "bg-accent text-accent-on hover:bg-accent-hover"
           : "border border-line bg-surface text-heading hover:border-line-strong hover:bg-card",
       )}
     >
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
         <path d={glyph} />
       </svg>
       {label}
@@ -1240,27 +1312,84 @@ function ToolbarButton({
   );
 }
 
-function ToolbarIcon({
-  label,
-  glyph,
-  onClick,
-}: {
+type MenuItem = {
   label: string;
   glyph: string;
   onClick: () => void;
-}) {
+  danger?: boolean;
+};
+
+function MoreMenu({ items }: { items: MenuItem[] }) {
+  const reduceMotion = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="inline-grid h-9 w-9 place-items-center rounded-full text-muted outline-none transition-colors hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40"
-    >
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-        <path d={glyph} />
-      </svg>
-    </button>
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="More actions"
+        aria-expanded={open}
+        className={cn(
+          "inline-grid h-10 w-10 place-items-center rounded-full border outline-none transition-colors duration-200",
+          open
+            ? "border-line-strong bg-card text-heading"
+            : "border-line bg-surface text-fg hover:border-line-strong hover:bg-card hover:text-heading",
+          "focus-visible:ring-2 focus-visible:ring-accent/40",
+        )}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden>
+          <circle cx="5" cy="12" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="19" cy="12" r="1.6" />
+        </svg>
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: EASE }}
+            className="absolute right-0 top-[calc(100%+8px)] z-50 w-[220px] overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_40px_-22px_rgba(0,0,0,0.55),0_40px_80px_-30px_rgba(0,0,0,0.6)]"
+          >
+            {items.map((it) => (
+              <button
+                key={it.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  it.onClick();
+                }}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors duration-150",
+                  it.danger
+                    ? "text-fg hover:bg-card hover:text-heading"
+                    : "text-fg hover:bg-card hover:text-heading",
+                )}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className={it.danger ? "text-fg" : "text-muted"}>
+                  <path d={it.glyph} />
+                </svg>
+                <span className="font-body text-[13.5px] font-medium tracking-[-0.005em]">
+                  {it.label}
+                </span>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -1303,22 +1432,12 @@ function ViewToggleMini({
 }
 
 function DropZoneEmpty({
-  manual,
   onUpload,
   onNewFolder,
 }: {
-  manual: boolean;
   onUpload: () => void;
   onNewFolder: () => void;
 }) {
-  if (!manual) {
-    return (
-      <EmptyState
-        title="Nothing here yet"
-        note="Files Arkive groups into this collection will show up here."
-      />
-    );
-  }
   return (
     <div className="flex flex-col items-center gap-5 rounded-2xl border-2 border-dashed border-line/80 px-6 py-16 text-center">
       <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl border border-line bg-card text-accent">

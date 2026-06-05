@@ -1,13 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuthStatus, signInWithGoogle } from "@/lib/use-auth-status";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
 export function FinalCTA() {
   const reduceMotion = useReducedMotion();
+  const auth = useAuthStatus();
+  const signedIn = auth.status === "in";
 
   const container: Variants = {
     hidden: {},
@@ -98,25 +102,49 @@ export function FinalCTA() {
           </h2>
 
           <motion.div variants={cta} className="mt-14">
-            <motion.a
-              href="#get-started"
+            <motion.div
               whileHover={reduceMotion ? undefined : { scale: 1.02 }}
               whileTap={reduceMotion ? undefined : { scale: 0.98 }}
               transition={{ duration: 0.15, ease: EASE }}
-              className={cn(
-                "group inline-flex h-12 items-center gap-2 rounded-full bg-accent px-6 outline-none",
-                "font-body text-[15px] font-medium text-accent-on",
-                "transition-colors duration-200 hover:bg-accent-hover",
-                "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-              )}
+              className="inline-block"
             >
-              Start for free
-              <ArrowRight
-                size={16}
-                strokeWidth={2}
-                className="transition-transform duration-300 ease-out group-hover:translate-x-0.5"
-              />
-            </motion.a>
+              {signedIn ? (
+                <Link
+                  href="/dashboard"
+                  className={cn(
+                    "group inline-flex h-12 items-center gap-2 rounded-full bg-accent px-6 outline-none",
+                    "font-body text-[15px] font-medium text-accent-on",
+                    "transition-colors duration-200 hover:bg-accent-hover",
+                    "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                  )}
+                >
+                  Open your archive
+                  <ArrowRight
+                    size={16}
+                    strokeWidth={2}
+                    className="transition-transform duration-300 ease-out group-hover:translate-x-0.5"
+                  />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className={cn(
+                    "group inline-flex h-12 items-center gap-2 rounded-full bg-accent px-6 outline-none",
+                    "font-body text-[15px] font-medium text-accent-on",
+                    "transition-colors duration-200 hover:bg-accent-hover",
+                    "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                  )}
+                >
+                  Start for free
+                  <ArrowRight
+                    size={16}
+                    strokeWidth={2}
+                    className="transition-transform duration-300 ease-out group-hover:translate-x-0.5"
+                  />
+                </button>
+              )}
+            </motion.div>
           </motion.div>
         </motion.div>
       </div>

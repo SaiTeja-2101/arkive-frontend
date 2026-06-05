@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import { ArrowRight, Play, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuthStatus, signInWithGoogle } from "@/lib/use-auth-status";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -42,7 +44,7 @@ const RESULTS: Result[] = [
   {
     ext: "MD",
     filename: "score-based-models-notes.md",
-    pre: "...scribbled in March — ",
+    pre: "...scribbled in March, ",
     matched: "stochastic differential equations",
     post: " applied to the noise schedule...",
     match: 91,
@@ -70,6 +72,8 @@ const RESULTS: Result[] = [
 /* -------------------------------------------------------------------------- */
 export function Hero() {
   const reduceMotion = useReducedMotion();
+  const auth = useAuthStatus();
+  const signedIn = auth.status === "in";
 
   const headline: Variants = {
     hidden: {},
@@ -126,7 +130,7 @@ export function Hero() {
             <span aria-hidden className="text-[10px] leading-none">
               ✦
             </span>
-            Semantic AI storage — now in beta
+            Semantic AI storage · now in beta
           </motion.div>
 
           {/* Headline */}
@@ -179,7 +183,7 @@ export function Hero() {
             className="mt-9 max-w-[640px] font-body text-[17px] font-light leading-[1.7] text-fg md:text-[18px]"
           >
             Stop hunting through folders. Arkive understands what&apos;s inside
-            your files - search the way you actually think.
+            your files, so you can search the way you actually think.
           </motion.p>
 
           {/* CTAs */}
@@ -189,25 +193,49 @@ export function Hero() {
             variants={fadeUp(1.2)}
             className="mt-12 flex flex-col items-center gap-3 sm:flex-row sm:gap-2"
           >
-            <motion.a
-              href="#get-started"
+            <motion.div
               whileHover={reduceMotion ? undefined : { scale: 1.02 }}
               whileTap={reduceMotion ? undefined : { scale: 0.98 }}
               transition={{ duration: 0.15, ease: EASE }}
-              className={cn(
-                "group inline-flex h-11 items-center gap-1.5 rounded-full bg-accent px-5 outline-none",
-                "font-body text-[14px] font-medium text-accent-on",
-                "transition-colors duration-200 hover:bg-accent-hover",
-                "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-              )}
+              className="inline-block"
             >
-              Start for free
-              <ArrowRight
-                size={15}
-                strokeWidth={2}
-                className="transition-transform duration-300 ease-out group-hover:translate-x-0.5"
-              />
-            </motion.a>
+              {signedIn ? (
+                <Link
+                  href="/dashboard"
+                  className={cn(
+                    "group inline-flex h-11 items-center gap-1.5 rounded-full bg-accent px-5 outline-none",
+                    "font-body text-[14px] font-medium text-accent-on",
+                    "transition-colors duration-200 hover:bg-accent-hover",
+                    "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                  )}
+                >
+                  Open your archive
+                  <ArrowRight
+                    size={15}
+                    strokeWidth={2}
+                    className="transition-transform duration-300 ease-out group-hover:translate-x-0.5"
+                  />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className={cn(
+                    "group inline-flex h-11 items-center gap-1.5 rounded-full bg-accent px-5 outline-none",
+                    "font-body text-[14px] font-medium text-accent-on",
+                    "transition-colors duration-200 hover:bg-accent-hover",
+                    "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                  )}
+                >
+                  Start for free
+                  <ArrowRight
+                    size={15}
+                    strokeWidth={2}
+                    className="transition-transform duration-300 ease-out group-hover:translate-x-0.5"
+                  />
+                </button>
+              )}
+            </motion.div>
 
             <motion.a
               href="#demo"
@@ -283,154 +311,126 @@ export function Hero() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Mockup                                                                      */
+/* Mockup — a faithful render of Arkive's ⌘K command palette                   */
 /* -------------------------------------------------------------------------- */
 function FloatingMockup({ reduceMotion }: { reduceMotion: boolean }) {
   return (
     <motion.div
-      animate={
-        reduceMotion ? undefined : { y: [0, -6, 0] }
-      }
+      animate={reduceMotion ? undefined : { y: [0, -6, 0] }}
       transition={
         reduceMotion
           ? undefined
           : { duration: 8, ease: "easeInOut", repeat: Infinity }
       }
       className={cn(
-        "overflow-hidden rounded-2xl border border-line bg-surface",
-        "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_6%,transparent)_inset,0_-1px_0_0_color-mix(in_oklab,var(--heading)_2%,transparent)_inset,0_1px_2px_rgba(0,0,0,0.06),0_12px_28px_-12px_rgba(0,0,0,0.18),0_40px_80px_-28px_rgba(0,0,0,0.42)]",
+        "flex flex-col overflow-hidden rounded-2xl border border-line bg-surface",
+        "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_-1px_0_0_color-mix(in_oklab,var(--heading)_2%,transparent)_inset,0_1px_2px_rgba(0,0,0,0.06),0_18px_40px_-18px_rgba(0,0,0,0.28),0_50px_100px_-34px_rgba(0,0,0,0.48)]",
       )}
     >
-      <BrowserChrome />
-      <SearchBar />
-      <ResultsList />
+      <PaletteInput />
+      <PaletteResults />
+      <PaletteFooter />
     </motion.div>
   );
 }
 
-/* -- Browser chrome --------------------------------------------------------- */
-function BrowserChrome() {
+/* -- Input row (mirrors CommandPalette's input) ----------------------------- */
+function PaletteInput() {
   return (
-    <div className="relative flex h-11 items-center border-b border-line bg-card px-4">
-      {/* Traffic lights — desaturated, calm */}
-      <div className="flex items-center gap-1.5">
-        <span className="h-[10px] w-[10px] rounded-full bg-muted/30" />
-        <span className="h-[10px] w-[10px] rounded-full bg-muted/30" />
-        <span className="h-[10px] w-[10px] rounded-full bg-muted/30" />
-      </div>
-
-      {/* Address pill */}
-      <div className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 sm:flex">
-        <span
-          aria-hidden
-          className="h-1.5 w-1.5 rounded-full bg-accent"
-          style={{ opacity: 0.7 }}
-        />
-        <span className="font-mono text-[11px] tracking-tight text-muted">
-          arkive.app
-          <span className="text-muted/50">/search</span>
-        </span>
-      </div>
-
-      {/* Right slot — workspace dot */}
-      <div className="ml-auto flex items-center gap-2">
-        <span className="hidden font-mono text-[11px] text-muted sm:inline">
-          saiteja&apos;s archive
-        </span>
-        <span
-          aria-hidden
-          className="grid h-6 w-6 place-items-center rounded-full bg-accent-subtle font-heading text-[11px] font-semibold text-accent"
-        >
-          S
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* -- Search bar ------------------------------------------------------------- */
-function SearchBar() {
-  return (
-    <div className="flex items-center gap-3 border-b border-line px-5 py-4 md:px-6 md:py-5">
-      <Search size={16} strokeWidth={1.6} className="shrink-0 text-muted" />
-      <span className="truncate font-mono text-[13px] text-heading md:text-[14px]">
+    <div className="flex items-center gap-3 border-b border-line/80 px-5 py-4">
+      <Search size={18} strokeWidth={1.7} className="shrink-0 text-fg" />
+      <span className="flex-1 truncate font-body text-[15px] tracking-[-0.005em] text-heading md:text-[16px]">
         {SEARCH_QUERY}
       </span>
-      <span
-        aria-hidden
-        className="ml-1 inline-block h-4 w-px shrink-0 animate-pulse bg-accent/70 [animation-duration:1.4s]"
-      />
-      <div className="ml-auto hidden items-center gap-2 sm:flex">
-        <span className="rounded-md border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted">
+      <span className="hidden font-mono text-[11.5px] text-muted sm:inline">
+        ranked by meaning
+      </span>
+      <span className="ml-1 hidden items-center gap-1 sm:flex">
+        <kbd className="rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-fg">
           ⌘
-        </span>
-        <span className="rounded-md border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted">
+        </kbd>
+        <kbd className="rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-fg">
           K
-        </span>
-      </div>
+        </kbd>
+      </span>
     </div>
   );
 }
 
 /* -- Results ---------------------------------------------------------------- */
-function ResultsList() {
+function PaletteResults() {
   return (
-    <div>
-      {/* Header strip — count + sort */}
-      <div className="flex items-center justify-between px-5 py-3 md:px-6">
-        <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
-          {RESULTS.length} matches · ranked by meaning
-        </span>
-        <span className="hidden font-mono text-[11px] text-muted sm:inline">
-          287&nbsp;ms
-        </span>
-      </div>
-
-      <ul className="divide-y divide-line border-t border-line">
-        {RESULTS.map((r) => (
+    <div className="py-1">
+      <p className="px-5 pb-2 pt-3 font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
+        Files
+      </p>
+      <ul>
+        {RESULTS.map((r, i) => (
           <li
             key={r.filename}
-            className="group flex items-start gap-4 px-5 py-4 transition-colors duration-200 hover:bg-card md:px-6 md:py-5"
+            className={cn(
+              "flex items-start gap-3.5 px-3 py-2.5 md:px-4",
+              // First row "selected", like the palette's keyboard highlight.
+              i === 0 && "bg-card/70",
+            )}
           >
-            {/* Type tile */}
             <span
               aria-hidden
               className={cn(
-                "mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-md border border-line bg-card",
-                "font-mono text-[10px] font-medium tracking-tight text-muted",
+                "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-card",
+                "font-mono text-[10.5px] font-medium tracking-tight",
+                r.ext === "MD" ? "text-accent" : "text-fg",
               )}
             >
               {r.ext}
             </span>
 
-            {/* Filename + snippet */}
             <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2">
-                <span className="truncate font-mono text-[13px] text-heading">
-                  {r.filename}
-                </span>
-              </div>
-              <p className="mt-1 line-clamp-1 font-body text-[13px] font-light leading-[1.6] text-muted">
-                <span className="opacity-70">{r.pre}</span>
-                <span className="rounded bg-accent-subtle px-1 text-accent">
+              <span className="block truncate font-mono text-[13px] text-heading">
+                {r.filename}
+              </span>
+              <p className="mt-0.5 line-clamp-1 font-body text-[12.5px] font-light leading-[1.55] text-muted">
+                <span className="opacity-80">{r.pre}</span>
+                <span className="rounded-[3px] bg-accent-subtle px-[3px] text-accent">
                   {r.matched}
                 </span>
-                <span className="opacity-70">{r.post}</span>
+                <span className="opacity-80">{r.post}</span>
               </p>
             </div>
-
-            {/* Match badge */}
-            <span
-              className={cn(
-                "mt-1 inline-flex shrink-0 items-center rounded-full border border-accent-border bg-accent-subtle px-2 py-0.5",
-                "font-mono text-[11px] tabular-nums text-accent",
-              )}
-            >
-              {r.match}%
-            </span>
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/* -- Footer (mirrors CommandPalette's kbd hints) ---------------------------- */
+function PaletteFooter() {
+  return (
+    <div className="flex items-center justify-between gap-4 border-t border-line/80 bg-bg/60 px-4 py-3">
+      <div className="flex items-center gap-4 font-mono text-[11.5px] text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <kbd className="rounded border border-line bg-card px-1.5 py-0.5 text-[10.5px] text-fg">
+            ↑↓
+          </kbd>
+          navigate
+        </span>
+        <span className="hidden items-center gap-1.5 sm:inline-flex">
+          <kbd className="rounded border border-line bg-card px-1.5 py-0.5 text-[10.5px] text-fg">
+            ↵
+          </kbd>
+          open
+        </span>
+        <span className="hidden items-center gap-1.5 sm:inline-flex">
+          <kbd className="rounded border border-line bg-card px-1.5 py-0.5 text-[10.5px] text-fg">
+            esc
+          </kbd>
+          close
+        </span>
+      </div>
+      <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+        {RESULTS.length} results
+      </span>
     </div>
   );
 }

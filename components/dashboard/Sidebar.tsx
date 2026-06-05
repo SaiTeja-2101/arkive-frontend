@@ -735,7 +735,16 @@ export function Sidebar({
           effectiveCollapsed ? "justify-center px-0" : "justify-between px-5",
         )}
       >
-        {!effectiveCollapsed && <Wordmark />}
+        {!effectiveCollapsed && (
+          <button
+            type="button"
+            onClick={() => onNavigate("home")}
+            aria-label="Arkive — home"
+            className="inline-flex items-center rounded-md outline-none transition-opacity duration-200 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            <Wordmark />
+          </button>
+        )}
         {onToggleCollapse && (
           <button
             type="button"

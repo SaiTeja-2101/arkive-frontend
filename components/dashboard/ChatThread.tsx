@@ -672,7 +672,6 @@ export function ChatThread({
         open={sourceFile !== null}
         file={sourceFile}
         onClose={() => setSourceFile(null)}
-        onDeleted={() => setSourceFile(null)}
         collections={[]}
         onMembershipChanged={() => {}}
       />

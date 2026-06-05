@@ -15,7 +15,7 @@ const STEPS: Step[] = [
   {
     number: "01",
     title: "Upload anything",
-    body: "Drag a folder, sync a drive, or forward email attachments. Arkive accepts every common file type — documents, slides, images, audio, PDFs, code.",
+    body: "Drag in a single file or a whole folder. Arkive accepts every common file type: documents, slides, images, audio, PDFs, and code.",
   },
   {
     number: "02",
@@ -25,7 +25,7 @@ const STEPS: Step[] = [
   {
     number: "03",
     title: "Find anything instantly",
-    body: "Type a half-remembered idea. Ask a question. Your archive answers in milliseconds — with the source files attached so you can trust it.",
+    body: "Type a half-remembered idea. Ask a question. Your archive answers in milliseconds, with the source files attached so you can trust it.",
   },
 ];
 
