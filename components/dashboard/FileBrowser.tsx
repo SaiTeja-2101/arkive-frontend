@@ -19,7 +19,7 @@ import type { BackendCollectionSummary } from "@/lib/api";
 import { SelectCheck } from "./FileSelection";
 import { FileActionsMenu } from "./FileActionsMenu";
 
-const COLLECTION_HINTS: Record<string, string> = {
+export const COLLECTION_HINTS: Record<string, string> = {
   resumes: "CVs, resumes, cover letters",
   invoices: "bills, receipts, statements",
   notes: "class & study notes",
@@ -32,7 +32,7 @@ const COLLECTION_HINTS: Record<string, string> = {
 
 // All 8 auto-categories in the order we want to display them when populated
 // counts are tied. Non-empty collections still sort to the front by count.
-const ALL_AUTO_SLUGS: Array<{ slug: string; name: string }> = [
+export const ALL_AUTO_SLUGS: Array<{ slug: string; name: string }> = [
   { slug: "resumes", name: "Resumes" },
   { slug: "notes", name: "Notes" },
   { slug: "papers", name: "Papers" },

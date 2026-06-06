@@ -16,7 +16,7 @@ import {
   type BackendFolder,
   type BreadcrumbEntry,
 } from "@/lib/api";
-import { FileRow, FileCard, FileTile } from "./FileBrowser";
+import { FileRow, FileCard, FileTile, ALL_AUTO_SLUGS } from "./FileBrowser";
 import { Spinner } from "./Spinner";
 import { useFileSelection, SelectionBar } from "./FileSelection";
 import { useDashboard } from "./DashboardChrome";
@@ -574,18 +574,46 @@ export function CollectionsGridView({
   onNewCollection?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
-  // Top-level only: manual roots (parent_id NULL) + non-empty auto-collections.
-  // Subfolders (manual with a parent) live inside their folder, not here.
+  // Manual roots (the user's own folders, shown whether empty or not) +
+  // ALL eight AI auto-categories. Empty/never-used categories render as
+  // non-clickable "no files yet" placeholders, mirroring the Home grid, so the
+  // full set is always visible. Subfolders (manual with a parent) live inside
+  // their folder, not here.
   const shown = useMemo(() => {
-    const roots = collections.filter((c) =>
-      c.kind === "auto" ? c.fileCount > 0 : c.parentId == null,
-    );
-    const folders = roots
-      .filter((c) => c.kind === "manual")
+    const folders = collections
+      .filter((c) => c.kind === "manual" && !c.parentId)
       .sort((a, b) => a.name.localeCompare(b.name));
-    const autos = roots
-      .filter((c) => c.kind === "auto")
-      .sort((a, b) => b.fileCount - a.fileCount);
+
+    const realAuto = new Map(
+      collections.filter((c) => c.kind === "auto").map((c) => [c.slug, c] as const),
+    );
+    const knownSlugs = new Set(ALL_AUTO_SLUGS.map((k) => k.slug));
+    const autos: BackendCollectionSummary[] = ALL_AUTO_SLUGS.map(
+      (known): BackendCollectionSummary =>
+        realAuto.get(known.slug) ?? {
+          id: `placeholder-${known.slug}`,
+          name: known.name,
+          slug: known.slug,
+          kind: "auto",
+          createdAt: "",
+          fileCount: 0,
+          subfolderCount: 0,
+          lastGrowAt: null,
+          parentId: null,
+        },
+    );
+    // Defensive: surface any real auto-collection not in the known eight.
+    for (const c of realAuto.values()) {
+      if (!knownSlugs.has(c.slug)) autos.push(c);
+    }
+    // Non-empty categories first (by count desc); empty placeholders keep the
+    // canonical ALL_AUTO_SLUGS order (Array.sort is stable in V8).
+    autos.sort((a, b) => {
+      const an = a.fileCount > 0 ? 1 : 0;
+      const bn = b.fileCount > 0 ? 1 : 0;
+      if (an !== bn) return bn - an;
+      return b.fileCount - a.fileCount;
+    });
     return [...folders, ...autos];
   }, [collections]);
 
@@ -650,21 +678,13 @@ function CollectionGridCard({
 }) {
   const reduceMotion = useReducedMotion();
   const isAuto = c.kind === "auto";
+  // Auto-categories that have no backing row yet are surfaced as placeholders:
+  // visible so the full set reads complete, but not openable (nothing to open).
+  const isPlaceholder = c.id.startsWith("placeholder-");
   const items = c.fileCount + (c.subfolderCount ?? 0);
-  return (
-    <motion.button
-      type="button"
-      variants={listItem}
-      onClick={onOpen}
-      whileHover={reduceMotion ? undefined : { y: -2 }}
-      className={cn(
-        "group relative flex flex-col items-start rounded-2xl p-5 text-left outline-none",
-        "border border-line bg-surface",
-        "transition-[border-color,background-color] duration-200",
-        "cursor-pointer hover:border-line-strong hover:bg-card/60",
-        "focus-visible:ring-2 focus-visible:ring-accent/40",
-      )}
-    >
+
+  const inner = (
+    <>
       <span
         aria-hidden
         className={cn(
@@ -691,19 +711,56 @@ function CollectionGridCard({
         {isAuto ? "Auto-grouped" : "Folder"}
       </span>
       <div className="mt-5 flex w-full items-center justify-between border-t border-line/60 pt-3">
-        <span className="font-mono text-[12px] tabular-nums text-fg">
-          {items} item{items === 1 ? "" : "s"}
-        </span>
-        <span
-          aria-hidden
-          className="font-body text-[13px] text-muted transition-colors duration-200 group-hover:text-accent"
-        >
-          Open
-          <span className="ml-1 inline-block transition-transform duration-200 group-hover:translate-x-0.5">
-            →
-          </span>
-        </span>
+        {isPlaceholder ? (
+          <span className="font-body text-[13px] text-muted">no files yet</span>
+        ) : (
+          <>
+            <span className="font-mono text-[12px] tabular-nums text-fg">
+              {items} item{items === 1 ? "" : "s"}
+            </span>
+            <span
+              aria-hidden
+              className="font-body text-[13px] text-muted transition-colors duration-200 group-hover:text-accent"
+            >
+              Open
+              <span className="ml-1 inline-block transition-transform duration-200 group-hover:translate-x-0.5">
+                →
+              </span>
+            </span>
+          </>
+        )}
       </div>
+    </>
+  );
+
+  const base =
+    "group relative flex flex-col items-start rounded-2xl p-5 text-left border border-line bg-surface transition-[border-color,background-color] duration-200";
+
+  if (isPlaceholder) {
+    return (
+      <motion.div
+        variants={listItem}
+        aria-disabled
+        className={cn(base, "cursor-default opacity-70")}
+      >
+        {inner}
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.button
+      type="button"
+      variants={listItem}
+      onClick={onOpen}
+      whileHover={reduceMotion ? undefined : { y: -2 }}
+      className={cn(
+        base,
+        "cursor-pointer outline-none hover:border-line-strong hover:bg-card/60",
+        "focus-visible:ring-2 focus-visible:ring-accent/40",
+      )}
+    >
+      {inner}
     </motion.button>
   );
 }
