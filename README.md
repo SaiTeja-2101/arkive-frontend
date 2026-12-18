@@ -2,7 +2,7 @@
 
 Arkive is a personal file store you can search by meaning and ask questions about. This repository is the web app: a marketing landing page at `/` and the application itself at `/dashboard`, where you upload files, find them by what they say, organize them into collections, and chat with them.
 
-The app is a client for [`arkive-backend`](../arkive-backend), which needs to be running for the dashboard to work. Both connect to the same Supabase project for authentication. If you are deploying rather than developing, see [`DEPLOYMENT.md`](../DEPLOYMENT.md) in the repository root.
+The app is a client for [`arkive-backend`](../arkive-backend), which needs to be running for the dashboard to work. Both connect to the same Supabase project for authentication. 
 
 ## Features
 
