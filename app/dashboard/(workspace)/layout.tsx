@@ -74,10 +74,14 @@ export default async function WorkspaceLayout({
         { suggestions: [] as BackendSuggestion[] },
       ];
 
-  const initialFiles: FileItem[] = (filesBody.files ?? []).map(backendToFileItem);
+  const initialFiles: FileItem[] = (filesBody.files ?? [])
+    .filter((file) => file.status !== "uploaded" && file.status !== "extracting")
+    .map(backendToFileItem);
 
   return (
     <DashboardChrome
+      key={user.id}
+      userId={user.id}
       user={{ name: fullName, email, firstName, avatarUrl }}
       initialFiles={initialFiles}
       initialCollections={collectionsBody.collections ?? []}

@@ -29,7 +29,7 @@ import {
   type BackendSuggestion,
   type StorageUsage,
 } from "@/lib/api";
-import { sha256Hex } from "@/lib/sha256";
+import { useUploadLifecycle } from "@/lib/use-upload-lifecycle";
 import { useLocalStorageState } from "@/lib/use-local-storage-state";
 import { Sidebar } from "./Sidebar";
 import { CommandPalette } from "./CommandPalette";
@@ -43,7 +43,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import {
   backendToFileItem,
   formatBytes,
-  guessCollection,
   kindForName,
   recencyTs,
   type FileItem,
@@ -67,206 +66,7 @@ function activeFromPath(pathname: string): string {
   return "home";
 }
 
-/* -------------------------------------------------------------------------- */
-/* Upload lifecycle hook — real backend wiring.                                */
-/* -------------------------------------------------------------------------- */
-type UploadUrlResponse =
-  | { duplicate: true; file: BackendFile }
-  | {
-      duplicate: false;
-      file: BackendFile;
-      signedUrl: string;
-      storagePath: string;
-    };
-
 const POLL_INTERVAL_MS = 1500;
-const POLL_TIMEOUT_MS = 5 * 60 * 1000;
-
-async function pollUntilTerminal(fileId: string, signal: AbortSignal): Promise<BackendFile | null> {
-  const deadline = Date.now() + POLL_TIMEOUT_MS;
-  while (Date.now() < deadline && !signal.aborted) {
-    try {
-      const { file } = await apiFetch<{ file: BackendFile }>(
-        `/api/files/${fileId}`,
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) },
-      );
-      if (file.status === "ready" || file.status === "failed") return file;
-    } catch (err) {
-      if (!signal.aborted) console.warn("[poll] transient error", err);
-    }
-    if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
-  return null;
-}
-
-function useUploadLifecycle({
-  onComplete,
-  onSettledInCollection,
-}: {
-  onComplete: (file: BackendFile, trackAutoCollection: boolean) => void;
-  onSettledInCollection?: (fileId: string, collectionId: string) => void;
-}) {
-  const [uploads, setUploads] = useState<UploadJob[]>([]);
-  const xhrsRef = useRef(new Map<string, XMLHttpRequest>());
-  const active = useRef(new Map<string, AbortController>());
-  const pending = useRef(new Map<string, {
-    file: File;
-    collectionId?: string;
-    committedId?: string;
-    reservationId?: string;
-  }>());
-  const onCompleteRef = useRef(onComplete);
-  const onSettledRef = useRef(onSettledInCollection);
-
-  useEffect(() => {
-    onCompleteRef.current = onComplete;
-  }, [onComplete]);
-  useEffect(() => {
-    onSettledRef.current = onSettledInCollection;
-  }, [onSettledInCollection]);
-
-  useEffect(() => {
-    const operations = active.current;
-    const requests = xhrsRef.current;
-    const files = pending.current;
-    return () => {
-      operations.forEach((controller) => controller.abort());
-      requests.forEach((xhr) => xhr.abort());
-      files.clear();
-    };
-  }, []);
-
-  const updateJob = useCallback((id: string, patch: Partial<UploadJob>) => {
-    setUploads((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
-  }, []);
-
-  const removeJob = useCallback((id: string) => {
-    setUploads((prev) => prev.filter((u) => u.id !== id));
-  }, []);
-
-  const runUpload = useCallback(async (jobId: string) => {
-    const work = pending.current.get(jobId);
-    if (!work || active.current.has(jobId)) return;
-    const controller = new AbortController();
-    active.current.set(jobId, controller);
-    const { signal } = controller;
-    const { file, collectionId } = work;
-    const step = file.type.startsWith("image/") ? "reading"
-      : /^(audio|video)\//.test(file.type) ? "transcribing" : "extracting";
-    try {
-      updateJob(jobId, { stage: work.committedId ? "processing" : "uploading", step, progress: work.committedId ? 100 : 0, message: undefined });
-      if (work.committedId) {
-        await apiFetch(`/api/files/${work.committedId}/retry`, { method: "POST", signal });
-      } else {
-        const sha256 = await sha256Hex(file);
-        const mime = file.type || "application/octet-stream";
-        const init = await apiFetch<UploadUrlResponse>("/api/files/upload-url", {
-          method: "POST",
-          body: JSON.stringify({ name: file.name, mime, size: file.size, sha256 }),
-          signal,
-        });
-        if (!init.duplicate) {
-          work.reservationId = init.file.id;
-          await new Promise<void>((resolve, reject) => {
-            signal.throwIfAborted();
-            const xhr = new XMLHttpRequest();
-            xhrsRef.current.set(jobId, xhr);
-            const abort = () => xhr.abort();
-            signal.addEventListener("abort", abort, { once: true });
-            xhr.onloadend = () => {
-              xhrsRef.current.delete(jobId);
-              signal.removeEventListener("abort", abort);
-            };
-            xhr.upload.onprogress = (event) => {
-              if (event.lengthComputable && event.total > 0) updateJob(jobId, { progress: (event.loaded / event.total) * 100 });
-            };
-            xhr.onload = () => xhr.status >= 200 && xhr.status < 300
-              ? resolve()
-              : reject(new Error(`upload_http_${xhr.status}`));
-            xhr.onerror = () => reject(new Error("upload_network_error"));
-            xhr.onabort = () => reject(new Error("upload_aborted"));
-            xhr.ontimeout = () => reject(new Error("upload_timeout"));
-            xhr.open("PUT", init.signedUrl);
-            xhr.timeout = 5 * 60 * 1000;
-            xhr.setRequestHeader("Content-Type", mime);
-            xhr.send(file);
-          });
-
-          await apiFetch("/api/files/commit", {
-            method: "POST", body: JSON.stringify({ fileId: init.file.id }), signal,
-          });
-        }
-        work.committedId = init.file.id;
-      }
-
-      updateJob(jobId, { stage: "processing", step, progress: 100 });
-      const finalFile = await pollUntilTerminal(work.committedId, signal);
-      if (signal.aborted) return;
-      if (!finalFile) {
-        updateJob(jobId, { stage: "error", message: "Processing is taking longer than expected." });
-        return;
-      }
-      if (finalFile.status === "failed") {
-        updateJob(jobId, { stage: "error", message: "Processing failed." });
-        return;
-      }
-
-      updateJob(jobId, { stage: "ready", step: undefined, progress: 100, searchIndex: finalFile.searchIndex });
-      onCompleteRef.current(finalFile, work.reservationId === finalFile.id);
-      if (collectionId) onSettledRef.current?.(finalFile.id, collectionId);
-      pending.current.delete(jobId);
-      window.setTimeout(() => removeJob(jobId), 2400);
-    } catch (err) {
-      if (signal.aborted) return;
-      console.error("upload failed", err);
-      updateJob(jobId, { stage: "error", message: work.committedId ? "Could not check processing." : "Upload could not finish." });
-    } finally {
-      active.current.delete(jobId);
-    }
-  }, [removeJob, updateJob]);
-
-  const uploadOne = useCallback((file: File, jobId: string, collectionId?: string) => {
-    pending.current.set(jobId, { file, collectionId });
-    void runUpload(jobId);
-  }, [runUpload]);
-
-  const retryUpload = useCallback((jobId: string) => { void runUpload(jobId); }, [runUpload]);
-
-  const addFiles = useCallback(
-    (files: File[], collectionId?: string) => {
-      const baseId = Date.now();
-      const newJobs: UploadJob[] = files.map((f, i) => ({
-        id: `up-${baseId}-${i}-${Math.random().toString(36).slice(2, 7)}`,
-        name: f.name,
-        kind: kindForName(f.name),
-        size: formatBytes(f.size),
-        bytes: f.size,
-        stage: "uploading",
-        progress: 0,
-        collection: guessCollection(f.name),
-        addedAt: Date.now(),
-      }));
-      setUploads((prev) => [...newJobs, ...prev]);
-      newJobs.forEach((job, i) => uploadOne(files[i], job.id, collectionId));
-    },
-    [uploadOne],
-  );
-
-  const cancelUpload = useCallback(
-    (id: string) => {
-      active.current.get(id)?.abort();
-      pending.current.delete(id);
-      removeJob(id);
-    },
-    [removeJob],
-  );
-
-  const clearCompleted = useCallback(() => {
-    setUploads((prev) => prev.filter((u) => u.stage !== "ready"));
-  }, []);
-
-  return { uploads, addFiles, cancelUpload, retryUpload, clearCompleted };
-}
 
 type AutoCollection = Pick<BackendCollection, "id" | "name">;
 type AutoCollectionStatus =
@@ -460,15 +260,15 @@ function UploadStatusPill({
   const active = uploads.filter((u) => u.stage !== "ready");
   if (active.length === 0) return null;
 
-  const overall =
-    uploads.reduce((acc, u) => {
-      if (u.stage === "ready") return acc + 100;
-      if (u.stage === "processing") return acc + 100;
-      return acc + u.progress;
-    }, 0) / Math.max(1, uploads.length);
-
-  const ready = uploads.filter((u) => u.stage === "ready").length;
-  const inflight = uploads.length - ready;
+  const transfers = active.filter((job) => job.stage === "uploading");
+  const processing = active.filter((job) => job.stage === "processing").length;
+  const waiting = active.filter((job) => job.stage === "paused" || job.stage === "error").length;
+  const overall = transfers.reduce((sum, job) => sum + job.progress, 0) / Math.max(1, transfers.length);
+  const summary = [
+    transfers.length > 0 ? transfers.length + " uploading" : "",
+    processing > 0 ? processing + " processing" : "",
+    waiting > 0 ? waiting + (waiting === 1 ? " needs attention" : " need attention") : "",
+  ].filter(Boolean).join(" · ");
 
   return (
     <motion.button
@@ -507,10 +307,10 @@ function UploadStatusPill({
       </span>
       <span className="text-left leading-tight">
         <span className="block font-body text-[13px] font-medium tracking-[-0.005em] text-heading">
-          {inflight > 0 ? `Uploading ${inflight} file${inflight === 1 ? "" : "s"}…` : "Finishing up…"}
+          Upload activity
         </span>
         <span className="block font-mono text-[11px] text-muted">
-          {ready}/{uploads.length} ready · tap to view
+          {summary}
         </span>
       </span>
     </motion.button>
@@ -584,12 +384,14 @@ export function useDashboardOptional(): DashboardContextValue | null {
 /* -------------------------------------------------------------------------- */
 export function DashboardChrome({
   user,
+  userId,
   initialFiles,
   initialCollections = [],
   initialSuggestions = [],
   children,
 }: {
   user: { name: string; email: string; firstName: string; avatarUrl?: string | null };
+  userId: string;
   initialFiles: FileItem[];
   initialCollections?: BackendCollectionSummary[];
   initialSuggestions?: BackendSuggestion[];
@@ -601,7 +403,28 @@ export function DashboardChrome({
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteSeed, setPaletteSeed] = useState("");
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadOpen, setUploadOpenState] = useState(false);
+  const uploadPanelKey = "arkive:upload-panel:" + userId;
+  const setUploadOpen = useCallback((open: boolean) => {
+    setUploadOpenState(open);
+    try {
+      if (open) sessionStorage.setItem(uploadPanelKey, "open");
+      else sessionStorage.removeItem(uploadPanelKey);
+    } catch {
+      // The activity panel still works when storage is disabled.
+    }
+  }, [uploadPanelKey]);
+  useEffect(() => {
+    let current = true;
+    queueMicrotask(() => {
+      try {
+        if (current && sessionStorage.getItem(uploadPanelKey) === "open") setUploadOpenState(true);
+      } catch {
+        // Keep the default panel state when storage is disabled.
+      }
+    });
+    return () => { current = false; };
+  }, [uploadPanelKey]);
   const [collectionOpen, setCollectionOpen] = useState(false);
   // When the New-collection dialog is opened for a subfolder, the parent id.
   const [collectionParent, setCollectionParent] = useState<string | undefined>(undefined);
@@ -691,7 +514,7 @@ export function DashboardChrome({
   const openCategorizedCollection = useCallback((fileId: string) => {
     setUploadOpen(false);
     dismissCategorizedNotice(fileId);
-  }, [dismissCategorizedNotice]);
+  }, [dismissCategorizedNotice, setUploadOpen]);
 
   const downloadFileItem = useCallback((file: FileItem) => {
     void downloadFile(file.id);
@@ -841,6 +664,7 @@ export function DashboardChrome({
   const handleUploadComplete = useCallback(
     (file: BackendFile, trackAutoCollection: boolean) => {
       setFiles((prev) => [backendToFileItem(file), ...prev.filter((item) => item.id !== file.id)]);
+      notifyFilesChanged();
       if (trackAutoCollection) watchAutoCollection(file);
       else void refetchCollections();
       void refetchSuggestions();
@@ -849,21 +673,15 @@ export function DashboardChrome({
         window.setTimeout(() => { void refetchSuggestions(); }, delay);
       });
     },
-    [watchAutoCollection, refetchCollections, refetchSuggestions, refetchStorage],
+    [watchAutoCollection, refetchCollections, refetchSuggestions, refetchStorage, notifyFilesChanged],
   );
 
-  const { uploads, addFiles, cancelUpload, retryUpload, clearCompleted } = useUploadLifecycle({
+  const { uploads, addFiles, cancelUpload, retryUpload, replaceUploadFile, clearCompleted } = useUploadLifecycle(userId, {
     onComplete: handleUploadComplete,
-    onSettledInCollection: (fileId, collectionId) => {
-      void (async () => {
-        try {
-          await addFileToCollection(collectionId, fileId);
-        } catch (e) {
-          console.error("add uploaded file to folder failed", e);
-        }
-        void refetchCollections();
-        notifyCollectionsChanged();
-      })();
+    onSettledInCollection: async (fileId, collectionId) => {
+      await addFileToCollection(collectionId, fileId);
+      void refetchCollections();
+      notifyCollectionsChanged();
     },
   });
 
@@ -968,7 +786,7 @@ export function DashboardChrome({
     collections,
     suggestions,
     storage,
-    uploads,
+    uploads: uploads.filter((job) => job.stage !== "ready"),
     sharedReloadKey,
     openFile,
     recordOpenedFile,
@@ -1093,6 +911,7 @@ export function DashboardChrome({
           onFiles={addFiles}
           onCancel={cancelUpload}
           onRetry={retryUpload}
+          onReplace={replaceUploadFile}
           onClearCompleted={clearCompleted}
         />
 

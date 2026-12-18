@@ -73,16 +73,18 @@ function ProcessingBadge({ step }: { step: ProcessingStep }) {
 /* -------------------------------------------------------------------------- */
 /* Single upload row                                                           */
 /* -------------------------------------------------------------------------- */
-function UploadRow({ job, onCancel, onRetry }: {
+function UploadRow({ job, onCancel, onRetry, onReplace }: {
   job: UploadJob;
   onCancel: (id: string) => void;
   onRetry: (id: string) => void;
+  onReplace: (id: string, file: File) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const isReady = job.stage === "ready";
   const isUploading = job.stage === "uploading";
   const isProcessing = job.stage === "processing";
-  const isError = job.stage === "error";
+  const needsAttention = job.stage === "error" || job.stage === "paused";
+  const replacementInput = useRef<HTMLInputElement>(null);
   const percent = Math.floor(Math.max(0, Math.min(100, job.progress)));
   const readyLabel = job.searchIndex === "filename" ? "Searchable by filename"
     : job.searchIndex === "keyword" ? "Searchable by keyword"
@@ -144,19 +146,27 @@ function UploadRow({ job, onCancel, onRetry }: {
               </span>
             </span>
           )}
-          {isError && <span className="text-xs text-muted" role="status">{job.message}</span>}
+          {needsAttention && <span className="text-xs text-fg/80" role="status">{job.message}</span>}
         </div>
       </div>
 
       {/* Right control */}
-      {isError && (
-        <button
-          type="button"
-          onClick={() => onRetry(job.id)}
-          className="shrink-0 rounded-md px-2 py-1 text-xs text-accent hover:bg-card focus-visible:ring-2 focus-visible:ring-accent/40"
-        >
-          Retry
-        </button>
+      {needsAttention && job.retryable !== false && (
+        <>
+          {job.needsFile && (
+            <input ref={replacementInput} type="file" hidden onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file) onReplace(job.id, file);
+              event.currentTarget.value = "";
+            }} />
+          )}
+          <button type="button"
+            onClick={() => job.needsFile ? replacementInput.current?.click() : onRetry(job.id)}
+            className="shrink-0 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-accent hover:bg-card focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            {job.needsFile ? "Choose file" : job.stage === "paused" ? "Resume upload" : "Retry"}
+          </button>
+        </>
       )}
       {!isReady ? (
         <button
@@ -165,7 +175,7 @@ function UploadRow({ job, onCancel, onRetry }: {
           aria-label={isUploading ? "Cancel upload" : "Dismiss upload status"}
           className={cn(
             "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
-            "text-muted opacity-0 transition-[opacity,color,background-color] duration-200",
+            "text-muted transition-[opacity,color,background-color] duration-200 sm:opacity-0",
             "group-hover:opacity-100 hover:bg-card hover:text-heading",
             "focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/40",
           )}
@@ -193,6 +203,7 @@ export function UploadSheet({
   onFiles,
   onCancel,
   onRetry,
+  onReplace,
   onClearCompleted,
 }: {
   open: boolean;
@@ -201,6 +212,7 @@ export function UploadSheet({
   onFiles: (files: File[]) => void;
   onCancel: (id: string) => void;
   onRetry: (id: string) => void;
+  onReplace: (id: string, file: File) => void;
   onClearCompleted: () => void;
 }) {
   const reduceMotion = useReducedMotion();
@@ -405,7 +417,7 @@ export function UploadSheet({
                   <ul className="flex flex-col">
                     <AnimatePresence initial={false}>
                       {uploads.map((job) => (
-                        <UploadRow key={job.id} job={job} onCancel={onCancel} onRetry={onRetry} />
+                        <UploadRow key={job.id} job={job} onCancel={onCancel} onRetry={onRetry} onReplace={onReplace} />
                       ))}
                     </AnimatePresence>
                   </ul>
@@ -423,7 +435,7 @@ export function UploadSheet({
                       ready
                     </>
                   ) : (
-                    <>Up to 200 MB per file</>
+                    <>Up to 50 MB per file</>
                   )}
                 </p>
 

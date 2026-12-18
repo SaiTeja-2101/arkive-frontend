@@ -388,7 +388,7 @@ function UploadInlineRow({
                   <motion.div
                     className="absolute inset-y-0 left-0 rounded-full bg-accent"
                     initial={{ width: 0 }}
-                    animate={{ width: `${Math.max(2, job.progress)}%` }}
+                    animate={{ width: `${job.progress}%` }}
                     transition={{ duration: 0.18, ease: EASE }}
                   />
                 </div>
@@ -419,6 +419,9 @@ function UploadInlineRow({
               </span>
             )}
 
+            {(job.stage === "paused" || job.stage === "error") && (
+              <p className="text-xs text-fg/80">{job.message}</p>
+            )}
             {isReady && (
               <span className="inline-flex items-center gap-1.5 font-body text-[12.5px] text-fg">
                 <span
@@ -601,7 +604,7 @@ function UploadCard({ job }: { job: UploadJob }) {
             <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-card">
               <motion.div
                 className="absolute inset-y-0 left-0 rounded-full bg-accent"
-                animate={{ width: `${Math.max(2, job.progress)}%` }}
+                animate={{ width: `${job.progress}%` }}
                 transition={{ duration: 0.18, ease: EASE }}
               />
             </div>
@@ -618,6 +621,9 @@ function UploadCard({ job }: { job: UploadJob }) {
             </span>
             {PROCESSING_LABELS[job.step]}
           </p>
+        )}
+        {(job.stage === "paused" || job.stage === "error") && (
+          <p className="text-xs text-fg/80">{job.message}</p>
         )}
         {job.stage === "ready" && (
           <p className="font-body text-[12.5px] text-fg">

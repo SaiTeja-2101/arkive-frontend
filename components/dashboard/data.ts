@@ -91,9 +91,11 @@ export type Collection = {
 /* -------------------------------------------------------------------------- */
 /* Upload lifecycle                                                            */
 /* -------------------------------------------------------------------------- */
-export type UploadStage = "uploading" | "processing" | "ready" | "error";
+export type UploadStage = "uploading" | "processing" | "paused" | "ready" | "error";
 
 export type ProcessingStep =
+  | "verifying"
+  | "organizing"
   | "extracting"
   | "transcribing"
   | "reading"
@@ -112,6 +114,8 @@ export type UploadJob = {
   progress: number; // 0–100, only meaningful while uploading
   step?: ProcessingStep;
   message?: string;
+  needsFile?: boolean;
+  retryable?: boolean;
   searchIndex?: BackendFile["searchIndex"];
   collection?: string;
   // Wall-clock timestamp when uploaded; used to display "just now" etc.
@@ -119,6 +123,8 @@ export type UploadJob = {
 };
 
 export const PROCESSING_LABELS: Record<ProcessingStep, string> = {
+  verifying: "Checking uploaded file…",
+  organizing: "Adding to collection…",
   extracting: "Extracting text…",
   transcribing: "Transcribing audio…",
   reading: "Reading image…",
