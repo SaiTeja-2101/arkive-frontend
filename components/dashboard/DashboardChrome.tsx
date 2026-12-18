@@ -9,9 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Bell } from "lucide-react";
+import { ArrowRight, Bell, FolderCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   addFileToCollection,
@@ -22,6 +23,7 @@ import {
   getStorage,
   markFileOpened,
   renameFile,
+  type BackendCollection,
   type BackendCollectionSummary,
   type BackendFile,
   type BackendSuggestion,
@@ -55,6 +57,7 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 /* -------------------------------------------------------------------------- */
 function activeFromPath(pathname: string): string {
   if (pathname === "/dashboard") return "home";
+  if (pathname === "/dashboard/search") return "search";
   if (pathname.startsWith("/dashboard/recent")) return "recent";
   if (pathname.startsWith("/dashboard/collections")) return "collections";
   if (pathname.startsWith("/dashboard/shared")) return "shared";
@@ -66,7 +69,6 @@ function activeFromPath(pathname: string): string {
 
 /* -------------------------------------------------------------------------- */
 /* Upload lifecycle hook — real backend wiring.                                */
-/* (Unchanged from the previous DashboardShell; see CLAUDE.md upload notes.)    */
 /* -------------------------------------------------------------------------- */
 type UploadUrlResponse =
   | { duplicate: true; file: BackendFile }
@@ -79,27 +81,20 @@ type UploadUrlResponse =
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
-const POST_READY_WAIT_MS = 30 * 1000;
 
-async function pollUntilTerminal(fileId: string): Promise<BackendFile | null> {
-  const start = Date.now();
-  let readyAt: number | null = null;
-  while (Date.now() - start < POLL_TIMEOUT_MS) {
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+async function pollUntilTerminal(fileId: string, signal: AbortSignal): Promise<BackendFile | null> {
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  while (Date.now() < deadline && !signal.aborted) {
     try {
       const { file } = await apiFetch<{ file: BackendFile }>(
         `/api/files/${fileId}`,
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) },
       );
-      if (file.status === "failed") return file;
-      if (file.status === "ready") {
-        const hasCollection = (file.collections?.length ?? 0) > 0;
-        if (hasCollection) return file;
-        if (readyAt === null) readyAt = Date.now();
-        if (Date.now() - readyAt >= POST_READY_WAIT_MS) return file;
-      }
+      if (file.status === "ready" || file.status === "failed") return file;
     } catch (err) {
-      console.warn("[poll] transient error", err);
+      if (!signal.aborted) console.warn("[poll] transient error", err);
     }
+    if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
   return null;
 }
@@ -108,12 +103,18 @@ function useUploadLifecycle({
   onComplete,
   onSettledInCollection,
 }: {
-  onComplete: (file: FileItem) => void;
-  /** Called once a file targeting a collection/folder has fully settled. */
+  onComplete: (file: BackendFile, trackAutoCollection: boolean) => void;
   onSettledInCollection?: (fileId: string, collectionId: string) => void;
 }) {
   const [uploads, setUploads] = useState<UploadJob[]>([]);
-  const xhrsRef = useRef<Map<string, XMLHttpRequest>>(new Map());
+  const xhrsRef = useRef(new Map<string, XMLHttpRequest>());
+  const active = useRef(new Map<string, AbortController>());
+  const pending = useRef(new Map<string, {
+    file: File;
+    collectionId?: string;
+    committedId?: string;
+    reservationId?: string;
+  }>());
   const onCompleteRef = useRef(onComplete);
   const onSettledRef = useRef(onSettledInCollection);
 
@@ -125,10 +126,13 @@ function useUploadLifecycle({
   }, [onSettledInCollection]);
 
   useEffect(() => {
-    const xhrs = xhrsRef.current;
+    const operations = active.current;
+    const requests = xhrsRef.current;
+    const files = pending.current;
     return () => {
-      xhrs.forEach((x) => x.abort());
-      xhrs.clear();
+      operations.forEach((controller) => controller.abort());
+      requests.forEach((xhr) => xhr.abort());
+      files.clear();
     };
   }, []);
 
@@ -140,93 +144,93 @@ function useUploadLifecycle({
     setUploads((prev) => prev.filter((u) => u.id !== id));
   }, []);
 
-  const uploadOne = useCallback(
-    async (file: File, jobId: string, collectionId?: string) => {
-      try {
+  const runUpload = useCallback(async (jobId: string) => {
+    const work = pending.current.get(jobId);
+    if (!work || active.current.has(jobId)) return;
+    const controller = new AbortController();
+    active.current.set(jobId, controller);
+    const { signal } = controller;
+    const { file, collectionId } = work;
+    const step = file.type.startsWith("image/") ? "reading"
+      : /^(audio|video)\//.test(file.type) ? "transcribing" : "extracting";
+    try {
+      updateJob(jobId, { stage: work.committedId ? "processing" : "uploading", step, progress: work.committedId ? 100 : 0, message: undefined });
+      if (work.committedId) {
+        await apiFetch(`/api/files/${work.committedId}/retry`, { method: "POST", signal });
+      } else {
         const sha256 = await sha256Hex(file);
-
+        const mime = file.type || "application/octet-stream";
         const init = await apiFetch<UploadUrlResponse>("/api/files/upload-url", {
           method: "POST",
-          body: JSON.stringify({
-            name: file.name,
-            mime: file.type || "application/octet-stream",
-            size: file.size,
-            sha256,
-          }),
+          body: JSON.stringify({ name: file.name, mime, size: file.size, sha256 }),
+          signal,
         });
+        if (!init.duplicate) {
+          work.reservationId = init.file.id;
+          await new Promise<void>((resolve, reject) => {
+            signal.throwIfAborted();
+            const xhr = new XMLHttpRequest();
+            xhrsRef.current.set(jobId, xhr);
+            const abort = () => xhr.abort();
+            signal.addEventListener("abort", abort, { once: true });
+            xhr.onloadend = () => {
+              xhrsRef.current.delete(jobId);
+              signal.removeEventListener("abort", abort);
+            };
+            xhr.upload.onprogress = (event) => {
+              if (event.lengthComputable && event.total > 0) updateJob(jobId, { progress: (event.loaded / event.total) * 100 });
+            };
+            xhr.onload = () => xhr.status >= 200 && xhr.status < 300
+              ? resolve()
+              : reject(new Error(`upload_http_${xhr.status}`));
+            xhr.onerror = () => reject(new Error("upload_network_error"));
+            xhr.onabort = () => reject(new Error("upload_aborted"));
+            xhr.ontimeout = () => reject(new Error("upload_timeout"));
+            xhr.open("PUT", init.signedUrl);
+            xhr.timeout = 5 * 60 * 1000;
+            xhr.setRequestHeader("Content-Type", mime);
+            xhr.send(file);
+          });
 
-        if (init.duplicate) {
-          updateJob(jobId, { stage: "ready", progress: 100 });
-          onCompleteRef.current(backendToFileItem(init.file));
-          if (collectionId) onSettledRef.current?.(init.file.id, collectionId);
-          window.setTimeout(() => removeJob(jobId), 1200);
-          return;
+          await apiFetch("/api/files/commit", {
+            method: "POST", body: JSON.stringify({ fileId: init.file.id }), signal,
+          });
         }
-
-        await new Promise<void>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          xhrsRef.current.set(jobId, xhr);
-          xhr.upload.onprogress = (e) => {
-            if (e.lengthComputable) {
-              updateJob(jobId, { progress: (e.loaded / e.total) * 100 });
-            }
-          };
-          xhr.onload = () => {
-            xhrsRef.current.delete(jobId);
-            if (xhr.status >= 200 && xhr.status < 300) resolve();
-            else reject(new Error(`upload_http_${xhr.status}`));
-          };
-          xhr.onerror = () => {
-            xhrsRef.current.delete(jobId);
-            reject(new Error("upload_network_error"));
-          };
-          xhr.onabort = () => {
-            xhrsRef.current.delete(jobId);
-            reject(new Error("upload_aborted"));
-          };
-          xhr.open("PUT", init.signedUrl);
-          xhr.setRequestHeader(
-            "Content-Type",
-            file.type || "application/octet-stream",
-          );
-          xhr.send(file);
-        });
-
-        const commit = await apiFetch<{ file: BackendFile }>(
-          "/api/files/commit",
-          { method: "POST", body: JSON.stringify({ fileId: init.file.id }) },
-        );
-
-        // Surface the right processing label per type: audio/video → Voxtral
-        // transcription, images → Gemini Vision, else generic extraction.
-        const isMedia =
-          file.type.startsWith("audio/") || file.type.startsWith("video/");
-        const isImage = file.type.startsWith("image/");
-        updateJob(jobId, {
-          stage: "processing",
-          step: isImage ? "reading" : isMedia ? "transcribing" : "extracting",
-          progress: 100,
-        });
-
-        const finalFile = await pollUntilTerminal(commit.file.id);
-
-        if (!finalFile || finalFile.status === "failed") {
-          updateJob(jobId, { stage: "error" });
-          return;
-        }
-
-        updateJob(jobId, { stage: "ready", step: undefined, progress: 100 });
-        onCompleteRef.current(backendToFileItem(finalFile));
-        if (collectionId) onSettledRef.current?.(finalFile.id, collectionId);
-        window.setTimeout(() => removeJob(jobId), 1200);
-      } catch (err) {
-        if ((err as Error).message === "upload_aborted") return;
-        console.error("upload failed", err);
-        updateJob(jobId, { stage: "error" });
+        work.committedId = init.file.id;
       }
-    },
-    [updateJob, removeJob],
-  );
+
+      updateJob(jobId, { stage: "processing", step, progress: 100 });
+      const finalFile = await pollUntilTerminal(work.committedId, signal);
+      if (signal.aborted) return;
+      if (!finalFile) {
+        updateJob(jobId, { stage: "error", message: "Processing is taking longer than expected." });
+        return;
+      }
+      if (finalFile.status === "failed") {
+        updateJob(jobId, { stage: "error", message: "Processing failed." });
+        return;
+      }
+
+      updateJob(jobId, { stage: "ready", step: undefined, progress: 100, searchIndex: finalFile.searchIndex });
+      onCompleteRef.current(finalFile, work.reservationId === finalFile.id);
+      if (collectionId) onSettledRef.current?.(finalFile.id, collectionId);
+      pending.current.delete(jobId);
+      window.setTimeout(() => removeJob(jobId), 2400);
+    } catch (err) {
+      if (signal.aborted) return;
+      console.error("upload failed", err);
+      updateJob(jobId, { stage: "error", message: work.committedId ? "Could not check processing." : "Upload could not finish." });
+    } finally {
+      active.current.delete(jobId);
+    }
+  }, [removeJob, updateJob]);
+
+  const uploadOne = useCallback((file: File, jobId: string, collectionId?: string) => {
+    pending.current.set(jobId, { file, collectionId });
+    void runUpload(jobId);
+  }, [runUpload]);
+
+  const retryUpload = useCallback((jobId: string) => { void runUpload(jobId); }, [runUpload]);
 
   const addFiles = useCallback(
     (files: File[], collectionId?: string) => {
@@ -250,7 +254,8 @@ function useUploadLifecycle({
 
   const cancelUpload = useCallback(
     (id: string) => {
-      xhrsRef.current.get(id)?.abort();
+      active.current.get(id)?.abort();
+      pending.current.delete(id);
       removeJob(id);
     },
     [removeJob],
@@ -260,7 +265,80 @@ function useUploadLifecycle({
     setUploads((prev) => prev.filter((u) => u.stage !== "ready"));
   }, []);
 
-  return { uploads, addFiles, cancelUpload, clearCompleted };
+  return { uploads, addFiles, cancelUpload, retryUpload, clearCompleted };
+}
+
+type AutoCollection = Pick<BackendCollection, "id" | "name">;
+type AutoCollectionStatus =
+  | { status: "assigned"; collection: AutoCollection }
+  | { status: "pending" | "unavailable" };
+
+async function waitForAutoCollection(fileId: string, signal: AbortSignal): Promise<AutoCollection | null> {
+  const lifetime = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)]);
+  while (!lifetime.aborted) {
+    try {
+      const assignment = await apiFetch<AutoCollectionStatus>(`/api/files/${fileId}/auto-collection`, {
+        signal: AbortSignal.any([lifetime, AbortSignal.timeout(10_000)]),
+      });
+      if (assignment.status === "assigned") return assignment.collection;
+      if (assignment.status === "unavailable") return null;
+    } catch (error) {
+      if (error instanceof Error && ["not_found", "missing_token", "invalid_token"].includes(error.message)) return null;
+    }
+    if (!lifetime.aborted) await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  return null;
+}
+
+type CategorizedNotice = {
+  fileId: string;
+  fileName: string;
+  collection: AutoCollection;
+};
+
+function CategorizedToast({
+  notice,
+  dismiss,
+  onOpen,
+}: {
+  notice: CategorizedNotice;
+  dismiss: (id: string) => void;
+  onOpen: (id: string) => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (hovered || focused) return;
+    const timer = window.setTimeout(() => dismiss(notice.fileId), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [dismiss, notice.fileId, hovered, focused]);
+
+  return (
+    <Link
+      href={`/dashboard/collections/${notice.collection.id}`}
+      prefetch={false}
+      onNavigate={() => onOpen(notice.fileId)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      className="pointer-events-auto flex w-full gap-3 rounded-xl border border-line bg-surface px-4 py-3.5 shadow-lg transition-colors hover:border-accent-border hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-subtle text-accent">
+        <FolderCheck size={17} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <div role="status">
+          <p className="truncate text-sm font-semibold text-heading">Auto-categorized into {notice.collection.name}</p>
+          <p className="truncate text-xs text-fg" title={notice.fileName}>{notice.fileName}</p>
+        </div>
+        <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent">
+          Open folder <ArrowRight size={13} aria-hidden="true" />
+        </span>
+      </div>
+    </Link>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -452,6 +530,7 @@ export type DashboardContextValue = {
   uploads: UploadJob[];
   sharedReloadKey: number;
   openFile: (file: FileItem) => void;
+  recordOpenedFile: (file: FileItem) => void;
   downloadFile: (file: FileItem) => void;
   /** Open the public copy-link share dialog for a file. */
   openShare: (file: FileItem) => void;
@@ -553,12 +632,14 @@ export function DashboardChrome({
 
   const [collections, setCollections] =
     useState<BackendCollectionSummary[]>(initialCollections);
+  const collectionsRequest = useRef(0);
   const refetchCollections = useCallback(async () => {
+    const request = ++collectionsRequest.current;
     try {
       const body = await apiFetch<{ collections: BackendCollectionSummary[] }>(
         "/api/collections",
       );
-      setCollections(body.collections ?? []);
+      if (request === collectionsRequest.current) setCollections(body.collections ?? []);
     } catch {
       /* best-effort */
     }
@@ -593,13 +674,30 @@ export function DashboardChrome({
   }, [refetchStorage]);
 
   const [fileDetail, setFileDetail] = useState<FileItem | null>(null);
+  const [categorizedNotices, setCategorizedNotices] = useState<CategorizedNotice[]>([]);
+  const categoryWatches = useRef(new Map<string, AbortController>());
+
+  useEffect(() => {
+    const watches = categoryWatches.current;
+    return () => {
+      watches.forEach((controller) => controller.abort());
+      watches.clear();
+    };
+  }, []);
+
+  const dismissCategorizedNotice = useCallback((id: string) => {
+    setCategorizedNotices((current) => current.filter((notice) => notice.fileId !== id));
+  }, []);
+  const openCategorizedCollection = useCallback((fileId: string) => {
+    setUploadOpen(false);
+    dismissCategorizedNotice(fileId);
+  }, [dismissCategorizedNotice]);
 
   const downloadFileItem = useCallback((file: FileItem) => {
     void downloadFile(file.id);
   }, []);
 
-  const openFile = useCallback((file: FileItem) => {
-    setFileDetail(file);
+  const recordOpenedFile = useCallback((file: FileItem) => {
     const nowIso = new Date().toISOString();
     setFiles((prev) => {
       const exists = prev.some((f) => f.id === file.id);
@@ -616,6 +714,11 @@ export function DashboardChrome({
     });
     void markFileOpened(file.id).catch(() => {});
   }, []);
+
+  const openFile = useCallback((file: FileItem) => {
+    setFileDetail(file);
+    recordOpenedFile(file);
+  }, [recordOpenedFile]);
 
   const openCollection = useCallback(
     (collectionId: string) => {
@@ -639,13 +742,15 @@ export function DashboardChrome({
 
   const onFileDeleted = useCallback(
     (id: string) => {
+      categoryWatches.current.get(id)?.abort();
+      dismissCategorizedNotice(id);
       setFiles((prev) => prev.filter((f) => f.id !== id));
       void refetchCollections();
       void refetchSuggestions();
       void refetchStorage();
       notifyFilesChanged();
     },
-    [refetchCollections, refetchSuggestions, refetchStorage, notifyFilesChanged],
+    [dismissCategorizedNotice, refetchCollections, refetchSuggestions, refetchStorage, notifyFilesChanged],
   );
 
   // Reflect a rename everywhere the file might be showing right now: the Home /
@@ -707,26 +812,47 @@ export function DashboardChrome({
     setPaletteOpen(true);
   }, []);
 
+  const watchAutoCollection = useCallback((file: BackendFile) => {
+    const watches = categoryWatches.current;
+    if (watches.has(file.id)) return;
+    const controller = new AbortController();
+    watches.set(file.id, controller);
+    void (async () => {
+      try {
+        const collection = file.collections?.find((member) => member.kind === "auto")
+          ?? await waitForAutoCollection(file.id, controller.signal);
+        if (!collection || controller.signal.aborted) return;
+        const membership = { collection: collection.name, autoCollectionId: collection.id };
+        setFiles((current) => current.map((item) => item.id === file.id ? { ...item, ...membership } : item));
+        setFileDetail((current) => current?.id === file.id ? { ...current, ...membership } : current);
+        void refetchCollections();
+        notifyCollectionsChanged();
+        notifyFilesChanged();
+        setCategorizedNotices((current) => [
+          ...current.filter((notice) => notice.fileId !== file.id).slice(-2),
+          { fileId: file.id, fileName: file.name, collection },
+        ]);
+      } finally {
+        if (watches.get(file.id) === controller) watches.delete(file.id);
+      }
+    })();
+  }, [refetchCollections, notifyCollectionsChanged, notifyFilesChanged]);
+
   const handleUploadComplete = useCallback(
-    (file: FileItem) => {
-      setFiles((prev) => {
-        const without = prev.filter((f) => f.id !== file.id);
-        return [file, ...without];
-      });
-      void refetchCollections();
+    (file: BackendFile, trackAutoCollection: boolean) => {
+      setFiles((prev) => [backendToFileItem(file), ...prev.filter((item) => item.id !== file.id)]);
+      if (trackAutoCollection) watchAutoCollection(file);
+      else void refetchCollections();
       void refetchSuggestions();
       void refetchStorage();
       [4000, 12000, 30000].forEach((delay) => {
-        window.setTimeout(() => {
-          void refetchCollections();
-          void refetchSuggestions();
-        }, delay);
+        window.setTimeout(() => { void refetchSuggestions(); }, delay);
       });
     },
-    [refetchCollections, refetchSuggestions, refetchStorage],
+    [watchAutoCollection, refetchCollections, refetchSuggestions, refetchStorage],
   );
 
-  const { uploads, addFiles, cancelUpload, clearCompleted } = useUploadLifecycle({
+  const { uploads, addFiles, cancelUpload, retryUpload, clearCompleted } = useUploadLifecycle({
     onComplete: handleUploadComplete,
     onSettledInCollection: (fileId, collectionId) => {
       void (async () => {
@@ -845,6 +971,7 @@ export function DashboardChrome({
     uploads,
     sharedReloadKey,
     openFile,
+    recordOpenedFile,
     downloadFile: downloadFileItem,
     openShare,
     openRename,
@@ -915,7 +1042,9 @@ export function DashboardChrome({
             onOpenMobileMenu={() => setSidebarMobileOpen(true)}
           />
 
-          <div className="mx-auto w-full max-w-[1180px] px-8 pb-32 pt-12 md:px-12 md:pt-16">
+          <div className={active === "search"
+            ? "mx-auto w-full max-w-[1600px] px-4 pb-10 pt-7 sm:px-7 lg:px-9 lg:pt-9"
+            : "mx-auto w-full max-w-[1180px] px-8 pb-32 pt-12 md:px-12 md:pt-16"}>
             {children}
           </div>
         </main>
@@ -963,6 +1092,7 @@ export function DashboardChrome({
           onClose={() => setUploadOpen(false)}
           onFiles={addFiles}
           onCancel={cancelUpload}
+          onRetry={retryUpload}
           onClearCompleted={clearCompleted}
         />
 
@@ -1030,6 +1160,11 @@ export function DashboardChrome({
           onClose={() => !confirmDeleteBusy && setConfirmDeleteTarget(null)}
         />
 
+        <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[90] flex max-w-sm flex-col gap-2 sm:left-auto sm:right-6 sm:w-80">
+          {categorizedNotices.map((notice) => (
+            <CategorizedToast key={notice.fileId} notice={notice} dismiss={dismissCategorizedNotice} onOpen={openCategorizedCollection} />
+          ))}
+        </div>
         <AnimatePresence>
           {!uploadOpen && hasActiveUploads && (
             <UploadStatusPill uploads={uploads} onReopen={() => setUploadOpen(true)} />

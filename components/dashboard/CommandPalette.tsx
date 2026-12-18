@@ -13,29 +13,13 @@ import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch, type BackendCollectionSummary } from "@/lib/api";
 import { useLocalStorageState } from "@/lib/use-local-storage-state";
+import { type BackendSearchResult } from "@/lib/search";
+import { SearchExcerpt } from "./SearchExcerpt";
 import {
   formatBytes,
   kindForName,
   type FileKind,
 } from "./data";
-
-/* -------------------------------------------------------------------------- */
-/* Backend search result shape — matches arkive-backend/src/routes/search.ts   */
-/* -------------------------------------------------------------------------- */
-type BackendSearchResult = {
-  id: string;
-  name: string;
-  mime: string;
-  size: number;
-  status: string;
-  createdAt: string;
-  rank: number;
-  /**
-   * ts_headline output with `[[h]]…[[/h]]` markers around matched terms. Parsed
-   * client-side so we never render server-controlled HTML.
-   */
-  snippet: string;
-};
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -156,33 +140,6 @@ function highlight(text: string, query: string): ReactNode {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Parse ts_headline snippet with [[h]]…[[/h]] markers into highlighted spans  */
-/* -------------------------------------------------------------------------- */
-const HEADLINE_TOKEN = /\[\[h]]([\s\S]*?)\[\[\/h]]/g;
-
-function renderSnippet(snippet: string): ReactNode {
-  if (!snippet) return null;
-  const out: ReactNode[] = [];
-  let last = 0;
-  let m: RegExpExecArray | null;
-  HEADLINE_TOKEN.lastIndex = 0;
-  while ((m = HEADLINE_TOKEN.exec(snippet)) !== null) {
-    if (m.index > last) out.push(snippet.slice(last, m.index));
-    out.push(
-      <span
-        key={`h-${m.index}`}
-        className="rounded-[3px] bg-accent-subtle px-[2px] text-accent"
-      >
-        {m[1]}
-      </span>,
-    );
-    last = m.index + m[0].length;
-  }
-  if (last < snippet.length) out.push(snippet.slice(last));
-  return out;
-}
-
-/* -------------------------------------------------------------------------- */
 /* Command palette                                                             */
 /* -------------------------------------------------------------------------- */
 const DEBOUNCE_MS = 220;
@@ -209,12 +166,16 @@ export function CommandPalette({
     [],
   );
   const [debounced, setDebounced] = useState(initialQuery);
-  const [searchResults, setSearchResults] = useState<BackendSearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [searchResponse, setSearchResponse] = useState<{
+    query: string;
+    results: BackendSearchResult[] | null;
+  } | null>(null);
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const requestSeqRef = useRef(0);
+  const trimmedQuery = query.trim();
+  const currentSearch = searchResponse?.query === trimmedQuery ? searchResponse : null;
+  const searching = Boolean(trimmedQuery && !currentSearch);
 
   const handleQueryChange = useCallback((next: string) => {
     setQuery(next);
@@ -251,14 +212,16 @@ export function CommandPalette({
     if (!open) {
       const t = window.setTimeout(() => {
         handleQueryChange("");
-        setSearchResults([]);
-        setSearching(false);
+        setSearchResponse(null);
       }, 220);
       return () => window.clearTimeout(t);
     }
-    handleQueryChange(initialQuery);
-    const t = window.setTimeout(() => inputRef.current?.focus(), 60);
-    return () => window.clearTimeout(t);
+    const seed = window.setTimeout(() => handleQueryChange(initialQuery), 0);
+    const focus = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => {
+      window.clearTimeout(seed);
+      window.clearTimeout(focus);
+    };
   }, [open, initialQuery, handleQueryChange]);
 
   // Debounce the query — kicks the real search after the user stops typing.
@@ -269,36 +232,26 @@ export function CommandPalette({
 
   // Run search whenever the debounced query changes.
   useEffect(() => {
-    if (!open) return;
-    if (!debounced) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-    const seq = ++requestSeqRef.current;
-    setSearching(true);
+    if (!open || !debounced) return;
+    const controller = new AbortController();
     apiFetch<{ results: BackendSearchResult[] }>(
       `/api/search?q=${encodeURIComponent(debounced)}&limit=20`,
+      { signal: controller.signal },
     )
-      .then((data) => {
-        // Drop stale responses if a newer query has been kicked off.
-        if (seq !== requestSeqRef.current) return;
-        setSearchResults(data.results);
+      .then(({ results }) => {
+        if (!controller.signal.aborted) setSearchResponse({ query: debounced, results });
       })
-      .catch((err) => {
-        if (seq !== requestSeqRef.current) return;
-        console.warn("[search] failed", err);
-        setSearchResults([]);
-      })
-      .finally(() => {
-        if (seq !== requestSeqRef.current) return;
-        setSearching(false);
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.warn("[search] failed", error);
+        setSearchResponse({ query: debounced, results: null });
       });
+    return () => controller.abort();
   }, [debounced, open]);
 
   // Build flat results list — order: recents (empty query) / files / collections / actions
   const results: Result[] = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = trimmedQuery.toLowerCase();
     const out: Result[] = [];
 
     if (!q) {
@@ -306,7 +259,7 @@ export function CommandPalette({
         out.push({ kind: "recent", id: `r-${i}`, query: r }),
       );
     } else {
-      searchResults.forEach((file) =>
+      currentSearch?.results?.forEach((file) =>
         out.push({ kind: "file", id: `f-${file.id}`, file }),
       );
 
@@ -345,7 +298,10 @@ export function CommandPalette({
     );
 
     return out;
-  }, [query, searchResults, recents, collections]);
+  }, [trimmedQuery, currentSearch, recents, collections]);
+
+  const showNoMatches = currentSearch?.results?.length === 0
+    && !results.some((result) => result.kind === "collection");
 
   // Group result indices into sections for rendering
   const sections = useMemo(() => {
@@ -496,25 +452,17 @@ export function CommandPalette({
               role="listbox"
               className="flex-1 overflow-y-auto py-1"
             >
-              {results.length === 0 && (
-                <div className="flex flex-col items-center px-6 py-12 text-center">
-                  <span
-                    aria-hidden
-                    className="grid h-11 w-11 place-items-center rounded-full border border-line bg-card text-fg"
-                  >
-                    <Search size={18} strokeWidth={1.6} />
-                  </span>
-                  <p className="mt-5 font-heading text-[17px] font-semibold tracking-[-0.012em] text-heading">
-                    Nothing matches{" "}
-                    <span className="font-serif font-normal italic text-accent">
-                      yet.
-                    </span>
-                  </p>
-                  <p className="mt-2 max-w-[320px] font-body text-[13.5px] leading-[1.55] text-muted">
-                    Try a phrase from inside the file, or the rough idea — Arkive
-                    will read between the lines.
-                  </p>
-                </div>
+              {(showNoMatches || currentSearch?.results === null) && (
+                <li role="presentation" className="px-6 py-8 text-center">
+                  <div role="status">
+                    <p className="font-heading text-[17px] font-semibold text-heading">
+                      {showNoMatches ? "No good matches" : "Search is temporarily unavailable"}
+                    </p>
+                    <p className="mt-2 text-[13.5px] text-muted">
+                      {showNoMatches ? "Try a filename or a more specific phrase." : "Try your search again in a moment."}
+                    </p>
+                  </div>
+                </li>
               )}
 
               {sections.map((section) => (
@@ -651,7 +599,7 @@ function ResultRow({
             </span>
             <span className="mt-0.5 block truncate font-body text-[13px] text-muted">
               {result.file.snippet
-                ? renderSnippet(result.file.snippet)
+                ? <SearchExcerpt snippet={result.file.snippet} />
                 : `${formatBytes(result.file.size)} · ${result.file.status}`}
             </span>
           </>

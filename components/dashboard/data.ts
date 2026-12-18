@@ -18,6 +18,7 @@ export type FileItem = {
   size: string;
   opened: string;
   collection?: string;
+  autoCollectionId?: string;
   tags?: string[];
   preview?: string;
   // ISO timestamps used to sort "recently opened" (opened-time, falling back to
@@ -38,6 +39,7 @@ export function recencyTs(f: FileItem): number {
 
 /** Map a backend file row into the UI's FileItem shape (single source of truth). */
 export function backendToFileItem(row: BackendFile): FileItem {
+  const autoCollection = row.collections?.find((collection) => collection.kind === "auto");
   return {
     id: row.id,
     name: row.name,
@@ -49,7 +51,8 @@ export function backendToFileItem(row: BackendFile): FileItem {
     // collection (e.g. an image with no extractable text) must show no tag
     // rather than a fake "Design"/"Resumes" label. `guessCollection` is reserved
     // for in-flight upload tiles, where there's no server collection yet.
-    collection: row.collections?.[0]?.name,
+    collection: autoCollection?.name ?? row.collections?.[0]?.name,
+    autoCollectionId: autoCollection?.id,
     lastOpenedAt: row.lastOpenedAt ?? null,
     createdAt: row.createdAt ?? null,
     thumbUrl: row.thumbUrl ?? null,
@@ -85,14 +88,6 @@ export type Collection = {
   slug?: string;
 };
 
-export const SEARCH_PLACEHOLDERS = [
-  "resume before internship",
-  "os notes from semester 3",
-  "screenshots from april",
-  "the invoice from stripe last month",
-  "that paper on diffusion models",
-] as const;
-
 /* -------------------------------------------------------------------------- */
 /* Upload lifecycle                                                            */
 /* -------------------------------------------------------------------------- */
@@ -116,6 +111,8 @@ export type UploadJob = {
   stage: UploadStage;
   progress: number; // 0–100, only meaningful while uploading
   step?: ProcessingStep;
+  message?: string;
+  searchIndex?: BackendFile["searchIndex"];
   collection?: string;
   // Wall-clock timestamp when uploaded; used to display "just now" etc.
   addedAt: number;

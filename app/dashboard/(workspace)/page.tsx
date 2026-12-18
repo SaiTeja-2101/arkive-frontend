@@ -10,7 +10,7 @@ export default function DashboardHomePage() {
 
   return (
     <>
-      <SearchHero greeting={d.user.firstName} onOpenPalette={d.openPalette} />
+      <SearchHero greeting={d.user.firstName} />
 
       <AISuggestions
         collections={d.collections}

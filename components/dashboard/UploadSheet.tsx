@@ -73,11 +73,20 @@ function ProcessingBadge({ step }: { step: ProcessingStep }) {
 /* -------------------------------------------------------------------------- */
 /* Single upload row                                                           */
 /* -------------------------------------------------------------------------- */
-function UploadRow({ job, onCancel }: { job: UploadJob; onCancel: (id: string) => void }) {
+function UploadRow({ job, onCancel, onRetry }: {
+  job: UploadJob;
+  onCancel: (id: string) => void;
+  onRetry: (id: string) => void;
+}) {
   const reduceMotion = useReducedMotion();
   const isReady = job.stage === "ready";
   const isUploading = job.stage === "uploading";
   const isProcessing = job.stage === "processing";
+  const isError = job.stage === "error";
+  const percent = Math.floor(Math.max(0, Math.min(100, job.progress)));
+  const readyLabel = job.searchIndex === "filename" ? "Searchable by filename"
+    : job.searchIndex === "keyword" ? "Searchable by keyword"
+    : job.searchIndex === "semantic" ? "Semantic index ready" : "Ready";
 
   return (
     <motion.li
@@ -104,16 +113,16 @@ function UploadRow({ job, onCancel }: { job: UploadJob; onCancel: (id: string) =
         <div className="mt-1.5 flex items-center gap-2.5">
           {isUploading && (
             <>
-              <div className="relative h-[3px] flex-1 overflow-hidden rounded-full bg-card">
-                <motion.div
-                  className="absolute inset-y-0 left-0 rounded-full bg-accent"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${Math.max(2, job.progress)}%` }}
-                  transition={{ duration: 0.18, ease: EASE }}
-                />
+              <div
+                role="progressbar"
+                aria-label={`Uploading ${job.name}`}
+                aria-valuenow={percent}
+                className="h-[3px] flex-1 overflow-hidden rounded-full bg-card"
+              >
+                <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
               </div>
-              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-fg">
-                {Math.round(job.progress)}%
+              <span aria-hidden="true" className="shrink-0 font-mono text-[11.5px] tabular-nums text-fg">
+                {percent}%
               </span>
             </>
           )}
@@ -131,19 +140,29 @@ function UploadRow({ job, onCancel }: { job: UploadJob; onCancel: (id: string) =
                 </svg>
               </span>
               <span className="font-body text-[12.5px] text-fg">
-                Ready{job.collection ? ` · ${job.collection}` : ""}
+                {readyLabel}
               </span>
             </span>
           )}
+          {isError && <span className="text-xs text-muted" role="status">{job.message}</span>}
         </div>
       </div>
 
       {/* Right control */}
+      {isError && (
+        <button
+          type="button"
+          onClick={() => onRetry(job.id)}
+          className="shrink-0 rounded-md px-2 py-1 text-xs text-accent hover:bg-card focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          Retry
+        </button>
+      )}
       {!isReady ? (
         <button
           type="button"
           onClick={() => onCancel(job.id)}
-          aria-label="Cancel upload"
+          aria-label={isUploading ? "Cancel upload" : "Dismiss upload status"}
           className={cn(
             "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
             "text-muted opacity-0 transition-[opacity,color,background-color] duration-200",
@@ -173,6 +192,7 @@ export function UploadSheet({
   onClose,
   onFiles,
   onCancel,
+  onRetry,
   onClearCompleted,
 }: {
   open: boolean;
@@ -180,6 +200,7 @@ export function UploadSheet({
   onClose: () => void;
   onFiles: (files: File[]) => void;
   onCancel: (id: string) => void;
+  onRetry: (id: string) => void;
   onClearCompleted: () => void;
 }) {
   const reduceMotion = useReducedMotion();
@@ -313,9 +334,6 @@ export function UploadSheet({
                       <p className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-heading">
                         Drop to upload
                       </p>
-                      <p className="mt-1.5 font-body text-[13.5px] text-fg">
-                        Arkive will figure out the rest.
-                      </p>
                     </div>
                   </motion.div>
                 )}
@@ -357,10 +375,7 @@ export function UploadSheet({
                     Upload to Arkive
                   </h2>
                   <p className="mt-1 font-body text-[13.5px] text-muted">
-                    Drag files anywhere on this panel, or pick them below.{" "}
-                    <span className="font-serif italic text-accent">
-                      Arkive handles the rest.
-                    </span>
+                    Drop files here or choose files or a folder below.
                   </p>
                 </div>
                 <button
@@ -390,7 +405,7 @@ export function UploadSheet({
                   <ul className="flex flex-col">
                     <AnimatePresence initial={false}>
                       {uploads.map((job) => (
-                        <UploadRow key={job.id} job={job} onCancel={onCancel} />
+                        <UploadRow key={job.id} job={job} onCancel={onCancel} onRetry={onRetry} />
                       ))}
                     </AnimatePresence>
                   </ul>
@@ -405,10 +420,10 @@ export function UploadSheet({
                       <span className="text-fg">
                         {totals.ready}/{totals.total}
                       </span>{" "}
-                      ready · PDFs, images, docs supported
+                      ready
                     </>
                   ) : (
-                    <>PDFs, images, docs · up to 200 MB each</>
+                    <>Up to 200 MB per file</>
                   )}
                 </p>
 
@@ -488,12 +503,6 @@ function EmptyState({
 
       <p className="mt-7 font-heading text-[17px] font-semibold tracking-[-0.012em] text-heading">
         Drop files anywhere on this panel
-      </p>
-      <p className="mt-2 max-w-[360px] font-body text-[13.5px] leading-[1.6] text-fg">
-        Resumes, screenshots, lecture notes, invoices —{" "}
-        <span className="font-serif italic text-accent">whatever you have.</span>
-        <br />
-        Arkive will read, categorize, and remember them for you.
       </p>
 
       <div className="mt-6 inline-flex items-center gap-2">

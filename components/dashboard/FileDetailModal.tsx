@@ -2,37 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   apiFetch,
   addFileToCollection,
   removeFileFromCollection,
   downloadFile,
-  getFileDownloadUrl,
   type BackendCollection,
   type BackendCollectionSummary,
   type BackendFile,
 } from "@/lib/api";
 import { formatBytes, kindForName, type FileItem } from "./data";
 import { useDashboardOptional } from "./DashboardChrome";
-import { MarkdownAnswer } from "./MarkdownAnswer";
-import { Spinner } from "./Spinner";
+import { FilePreview, PreviewLoading, PreviewMessage } from "./FilePreview";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
-
-type LoadState = "loading" | "ready" | "error";
-
-/* What kind of preview to render, derived from the file's mime type. */
-type PreviewKind = "pdf" | "image" | "audio" | "video" | "text" | "none";
-
-function previewKind(mime: string, hasText: boolean): PreviewKind {
-  if (mime === "application/pdf") return "pdf";
-  if (mime.startsWith("image/")) return "image";
-  if (mime.startsWith("audio/")) return "audio";
-  if (mime.startsWith("video/")) return "video";
-  if (mime.startsWith("text/") || hasText) return "text";
-  return "none";
-}
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -67,24 +52,38 @@ export function FileDetailModal({
   // provider). There it degrades to view + download only.
   const d = useDashboardOptional();
 
-  const [state, setState] = useState<LoadState>("loading");
-  const [detail, setDetail] = useState<BackendFile | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [loaded, setDetail] = useState<BackendFile | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [downloadError, setDownloadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [memberBusy, setMemberBusy] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const fileId = file?.id ?? null;
+  const autoCollectionId = file?.autoCollectionId;
+  const detail = loaded?.id === fileId ? loaded : null;
+  const state = detail ? "ready" : fileId && failedId === fileId ? "error" : "loading";
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    closeRef.current?.focus();
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open]);
 
   // Reset transient UI when the modal closes.
   useEffect(() => {
     if (!open) {
       const t = window.setTimeout(() => {
-        setState("loading");
         setDetail(null);
-        setPreviewUrl(null);
+        setFailedId(null);
+        setDownloadError(false);
         setBusy(false);
         setAddOpen(false);
         setMemberBusy(false);
@@ -119,46 +118,29 @@ export function FileDetailModal({
     };
   }, [open, onClose]);
 
-  // Fetch full detail + a preview URL when a file is opened.
   useEffect(() => {
     if (!open || !fileId) return;
-    let cancelled = false;
-    setState("loading");
-    (async () => {
-      try {
-        const { file: full } = await apiFetch<{ file: BackendFile }>(
-          `/api/files/${fileId}`,
-        );
-        if (cancelled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void apiFetch<{ file: BackendFile }>(`/api/files/${fileId}`, { signal }).then(({ file: full }) => {
+      if (!signal.aborted) {
         setDetail(full);
-
-        const kind = previewKind(full.mime, Boolean(full.extractedText));
-        // Text renders from extractedText; everything else needs a signed URL.
-        if (kind !== "none" && kind !== "text") {
-          try {
-            const url = await getFileDownloadUrl(fileId);
-            if (!cancelled) setPreviewUrl(url);
-          } catch {
-            /* preview is best-effort; download still works */
-          }
-        }
-        if (!cancelled) setState("ready");
-      } catch {
-        if (!cancelled) setState("error");
+        setFailedId(null);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, fileId]);
+    }).catch(() => {
+      if (!signal.aborted) setFailedId(fileId);
+    });
+    return () => controller.abort();
+  }, [open, fileId, attempt, autoCollectionId]);
 
   const handleDownload = useCallback(async () => {
     if (!fileId) return;
     setBusy(true);
+    setDownloadError(false);
     try {
       await downloadFile(fileId);
     } catch {
-      /* swallow — surfaced by the disabled state resetting */
+      setDownloadError(true);
     } finally {
       setBusy(false);
     }
@@ -220,7 +202,7 @@ export function FileDetailModal({
 
   const name = file?.name ?? detail?.name ?? "";
   const kind = file?.kind ?? (name ? kindForName(name) : "TXT");
-  const kindLabel = previewKind(detail?.mime ?? "", Boolean(detail?.extractedText));
+  const typeLabel = name.includes(".") ? name.split(".").pop()?.slice(0, 6).toUpperCase() || kind : kind;
   const collection = detail?.collections?.[0]?.name ?? null;
 
   return (
@@ -236,7 +218,7 @@ export function FileDetailModal({
             className="absolute inset-0 bg-bg/70 backdrop-blur-md"
           />
 
-          <div className="absolute inset-0 grid place-items-center px-4 py-6">
+          <div className="pointer-events-none absolute inset-0 grid place-items-center sm:px-6 sm:py-5">
             <motion.div
               role="dialog"
               aria-modal="true"
@@ -248,27 +230,27 @@ export function FileDetailModal({
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
               transition={{ duration: 0.22, ease: EASE }}
               className={cn(
-                "relative flex max-h-[92vh] w-[95%] max-w-[1040px] flex-col overflow-hidden rounded-2xl",
+                "pointer-events-auto relative flex h-full w-full max-w-[1180px] flex-col overflow-hidden sm:h-[92dvh] sm:max-h-[840px] sm:rounded-xl",
                 "border border-line bg-surface",
                 "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_28px_60px_-22px_rgba(0,0,0,0.55),0_60px_120px_-30px_rgba(0,0,0,0.6)]",
               )}
             >
               {/* Header */}
-              <div className="flex items-start gap-3 border-b border-line/80 px-6 py-4">
+              <div className="flex shrink-0 items-center gap-2.5 border-b border-line bg-surface px-3 py-3 sm:gap-3 sm:px-5">
                 <span
                   aria-hidden
                   className={cn(
-                    "grid h-9 w-9 shrink-0 place-items-center rounded-md border border-line bg-card",
-                    "font-mono text-[10.5px] font-medium tracking-tight text-fg",
+                    "grid size-10 shrink-0 place-items-center rounded-lg border border-accent-border bg-accent-subtle text-accent",
+                    "font-mono text-[10px] font-semibold tracking-tight",
                   )}
                 >
-                  {kind}
+                  {typeLabel}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="truncate font-mono text-[15px] tracking-[-0.002em] text-heading">
+                  <h2 className="truncate font-heading text-sm font-semibold tracking-tight text-heading sm:text-[16px]">
                     {name || "Loading…"}
                   </h2>
-                  <p className="mt-0.5 font-body text-[12.5px] text-fg">
+                  <p className="mt-0.5 truncate font-body text-xs text-muted">
                     {detail
                       ? [
                           formatBytes(detail.size),
@@ -280,6 +262,17 @@ export function FileDetailModal({
                       : " "}
                   </p>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={state !== "ready" || busy}
+                  aria-label="Download"
+                  className="inline-flex h-8 shrink-0 items-center gap-2 rounded-md border border-accent-border bg-accent-subtle px-2.5 text-xs font-medium text-accent transition-colors hover:bg-accent hover:text-accent-on focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 sm:px-3"
+                >
+                  <Download size={15} aria-hidden="true" />
+                  <span className="hidden sm:inline">{busy ? "Preparing…" : "Download"}</span>
+                </button>
 
                 {/* Header "More" menu — Rename / Copy link / Delete (Drive-style).
                     Only when the workspace context is present (hidden on Ask). */}
@@ -324,7 +317,7 @@ export function FileDetailModal({
                           }}
                         />
                         <MoreItem
-                          label="Copy link"
+                          label="Share"
                           d="M9 15l6-6M10.5 6.5l1.2-1.2a3.5 3.5 0 0 1 5 5l-1.2 1.2M13.5 17.5l-1.2 1.2a3.5 3.5 0 0 1-5-5l1.2-1.2"
                           onClick={() => {
                             setMoreOpen(false);
@@ -348,6 +341,7 @@ export function FileDetailModal({
 
                 <button
                   type="button"
+                  ref={closeRef}
                   onClick={onClose}
                   aria-label="Close"
                   className={cn(
@@ -362,25 +356,24 @@ export function FileDetailModal({
                 </button>
               </div>
 
-              {/* Preview — neutral viewer canvas (Google-Drive style) */}
-              <div className="relative min-h-[300px] flex-1 overflow-auto bg-[color-mix(in_oklab,var(--heading)_5%,var(--bg))]">
-                {state === "loading" && (
-                  <div className="grid h-full min-h-[260px] place-items-center">
-                    <Spinner size={28} />
-                  </div>
-                )}
-
+              {downloadError && (
+                <p role="alert" className="border-b border-line bg-surface px-5 py-2 text-sm text-fg">
+                  Download failed. Try the Download button again.
+                </p>
+              )}
+              <div className="relative min-h-0 flex-1 overflow-auto bg-bg">
+                {state === "loading" && <PreviewLoading />}
                 {state === "error" && (
-                  <div className="grid h-full min-h-[260px] place-items-center">
-                    <span className="font-body text-[14px] text-muted">
-                      Couldn&apos;t load this file.
-                    </span>
-                  </div>
+                  <PreviewMessage
+                    message="Couldn’t load this file."
+                    showDownload={false}
+                    onRetry={() => {
+                      setFailedId(null);
+                      setAttempt((value) => value + 1);
+                    }}
+                  />
                 )}
-
-                {state === "ready" && detail && (
-                  <FilePreview kind={kindLabel} url={previewUrl} detail={detail} />
-                )}
+                {detail && <FilePreview key={detail.id} file={detail} />}
               </div>
 
               {/* Collection membership */}
@@ -396,48 +389,6 @@ export function FileDetailModal({
                 />
               )}
 
-              {/* Actions — Share (secondary) + Download (primary). Destructive
-                  actions live in the header "More" menu (Drive/Dropbox practice). */}
-              <div className="flex items-center justify-end gap-1.5 border-t border-line/80 bg-bg/60 px-5 py-3.5">
-                {d && (
-                  <button
-                    type="button"
-                    onClick={() => file && d.openShare(file)}
-                    disabled={state !== "ready" || !file}
-                    className={cn(
-                      "inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 outline-none",
-                      "font-body text-[14px] font-medium text-heading",
-                      "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-                      "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
-                    )}
-                  >
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="18" cy="5" r="2.5" />
-                      <circle cx="6" cy="12" r="2.5" />
-                      <circle cx="18" cy="19" r="2.5" />
-                      <path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6" />
-                    </svg>
-                    Share
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  disabled={state !== "ready" || busy}
-                  className={cn(
-                    "inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 outline-none",
-                    "font-body text-[14px] font-medium text-accent-on",
-                    "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)]",
-                    "transition-[background-color,opacity] duration-200 hover:bg-accent-hover",
-                    "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
-                  )}
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 4v10m0 0l-4-4m4 4l4-4M5 20h14" />
-                  </svg>
-                  {busy ? "Working…" : "Download"}
-                </button>
-              </div>
             </motion.div>
           </div>
         </div>
@@ -475,17 +426,13 @@ function CollectionBar({
     (c) => c.kind === "manual" && !memberIds.has(c.id),
   );
 
+  if (!memberships.length && !addable.length) return null;
+
   return (
     <div className="relative flex flex-wrap items-center gap-2 border-t border-line/80 bg-bg/40 px-5 py-3">
       <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
         Collections
       </span>
-
-      {memberships.length === 0 && (
-        <span className="font-body text-[13px] text-fg">
-          Not in any collection yet.
-        </span>
-      )}
 
       {memberships.map((m) => (
         <span
@@ -602,144 +549,6 @@ function MoreItem({
       </svg>
       {label}
     </button>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Preview pane — type-aware                                                   */
-/* -------------------------------------------------------------------------- */
-function FilePreview({
-  kind,
-  url,
-  detail,
-}: {
-  kind: PreviewKind;
-  url: string | null;
-  detail: BackendFile;
-}) {
-  if (kind === "pdf") {
-    // `#toolbar=0&navpanes=0&view=FitH` hides the browser's built-in PDF
-    // toolbar (page nav / zoom / print / download) so it doesn't clash with
-    // our own header + footer, and fits the page to width — Google-Drive feel.
-    return url ? (
-      <iframe
-        src={`${url}#toolbar=0&navpanes=0&view=FitH`}
-        title={detail.name}
-        className="h-full min-h-[62vh] w-full border-0 bg-transparent"
-      />
-    ) : (
-      <PreviewFallback label="Preview unavailable" />
-    );
-  }
-
-  if (kind === "image") {
-    return url ? (
-      <div className="grid h-full min-h-[62vh] place-items-center p-6">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
-          alt={detail.name}
-          className="max-h-[66vh] w-auto max-w-full rounded-lg object-contain shadow-[0_20px_50px_-20px_rgba(0,0,0,0.55)]"
-        />
-      </div>
-    ) : (
-      <PreviewFallback label="Preview unavailable" />
-    );
-  }
-
-  if (kind === "audio") {
-    const transcript = detail.extractedText?.trim();
-    return url ? (
-      <div className="flex flex-col gap-7 px-6 py-8">
-        <div className="grid place-items-center">
-          <audio controls src={url} className="w-full max-w-[520px]" />
-        </div>
-        {transcript && <TranscriptBlock text={transcript} />}
-      </div>
-    ) : (
-      <PreviewFallback label="Preview unavailable" />
-    );
-  }
-
-  if (kind === "video") {
-    const transcript = detail.extractedText?.trim();
-    return url ? (
-      <div className="flex flex-col gap-7 p-6">
-        <div className="grid place-items-center">
-          <video
-            controls
-            src={url}
-            className="max-h-[58vh] w-full max-w-full rounded-lg bg-black shadow-[0_20px_50px_-20px_rgba(0,0,0,0.55)]"
-          />
-        </div>
-        {transcript && <TranscriptBlock text={transcript} />}
-      </div>
-    ) : (
-      <PreviewFallback label="Preview unavailable" />
-    );
-  }
-
-  if (kind === "text") {
-    const text = detail.extractedText?.trim();
-    return text ? (
-      <div className="mx-auto max-w-[680px] px-6 py-7">
-        <MarkdownAnswer text={text} sources={[]} onJumpToSource={() => {}} />
-      </div>
-    ) : (
-      <PreviewFallback label="No text preview" />
-    );
-  }
-
-  return <PreviewFallback label="No preview available — download to view" />;
-}
-
-/* Transcript shown under an audio/video player (Phase 11 — Voxtral output). */
-function TranscriptBlock({ text }: { text: string }) {
-  return (
-    <div className="mx-auto w-full max-w-[680px]">
-      <div className="mb-3 flex items-center gap-2">
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-accent"
-          aria-hidden
-        >
-          <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
-          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-        </svg>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-          Transcript
-        </span>
-      </div>
-      <p className="whitespace-pre-wrap break-words font-body text-[14px] leading-[1.75] text-fg">
-        {text}
-      </p>
-    </div>
-  );
-}
-
-function PreviewFallback({ label }: { label: string }) {
-  return (
-    <div className="grid h-full min-h-[200px] place-items-center">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span
-          aria-hidden
-          className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-card text-muted"
-        >
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-            <path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z" />
-          </svg>
-        </span>
-        <span className="font-body text-[13.5px] text-muted">{label}</span>
-      </div>
-    </div>
   );
 }
 

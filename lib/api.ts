@@ -22,6 +22,7 @@ export type BackendFile = {
   storagePath: string;
   extractedText: string | null;
   status: "uploaded" | "extracting" | "ready" | "failed";
+  searchIndex?: "filename" | "keyword" | "semantic";
   createdAt: string;
   deletedAt: string | null;
   lastOpenedAt?: string | null;
@@ -104,9 +105,11 @@ export type BackendSuggestion =
 export async function getFileDownloadUrl(
   id: string,
   download = false,
+  signal?: AbortSignal,
 ): Promise<string> {
   const body = await apiFetch<{ url: string }>(
     `/api/files/${id}/download-url${download ? "?download=1" : ""}`,
+    { signal },
   );
   return body.url;
 }

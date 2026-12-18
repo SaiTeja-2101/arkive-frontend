@@ -164,6 +164,7 @@ type NavItem = {
 
 const PRIMARY_NAV: NavItem[] = [
   { id: "home", label: "Home", icon: IconHome },
+  { id: "search", label: "Search", icon: Search },
   { id: "ask", label: "Atlas", icon: IconAtlas, kbd: "J" },
   { id: "recent", label: "Recent", icon: IconClock },
   // Collections badge is filled in from the live count at render time;
