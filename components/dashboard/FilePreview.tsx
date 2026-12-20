@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Archive, FileText, RefreshCw } from "lucide-react";
 import { getFileDownloadUrl, type BackendFile } from "@/lib/api";
@@ -26,11 +26,11 @@ export function FilePreview({ file }: { file: BackendFile }) {
   const showWordIndex = isDocx(file) && file.extractedText === null && file.status !== "uploaded";
   const showImageIndex = file.mime.startsWith("image/") && file.imageTextStatus !== undefined && file.status !== "uploaded";
   return (
-    <>
-      {showWordIndex && <WordIndexStatus key={file.id} file={file} />}
-      {showImageIndex && <TextIndexStatus key={file.id} file={file} kind="image" />}
-      <FilePreviewContent key={file.id} file={file} />
-    </>
+    <Fragment key={file.id}>
+      {showWordIndex && <WordIndexStatus file={file} />}
+      {showImageIndex && <TextIndexStatus file={file} kind="image" />}
+      <FilePreviewContent file={file} />
+    </Fragment>
   );
 }
 

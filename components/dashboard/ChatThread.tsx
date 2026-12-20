@@ -240,7 +240,7 @@ export function ChatThread({
   const send = useCallback(
     async (q: string) => {
       const trimmed = q.trim();
-      if (!trimmed || fileBlocked || (scoped && streamingActiveRef.current)) return;
+      if (!trimmed || fileBlocked || streamingActiveRef.current) return;
 
       abortRef.current?.abort();
       const ctrl = new AbortController();
@@ -315,7 +315,8 @@ export function ChatThread({
             }
           } else if (ev.type === "error") {
             streamingActiveRef.current = false;
-            throw new Error(ev.message);
+            setInflight((current) => current ? { ...current, error: ev.message } : current);
+            return;
           } else if (ev.type === "done") {
             streamingActiveRef.current = false;
             const now = new Date().toISOString();
@@ -339,12 +340,15 @@ export function ChatThread({
               sources,
               createdAt: now,
             };
-            setMessages((prev) => [...prev, userMsg, assistantMsg]);
+            setMessages((prev) => {
+              const last = prev.at(-1);
+              return !scoped && last?.role === "user" && last.content === trimmed
+                ? [...prev, assistantMsg]
+                : [...prev, userMsg, assistantMsg];
+            });
             setInflight(null);
             triggerChatListRefresh();
-            // Live title: a brand-new chat gets its real title generated
-            // server-side in the background. Poll briefly so the header + chat
-            // history update without needing a page reload.
+            // Refresh the header once the server names a new chat.
             if (!scoped && titleRef.current === "New chat") {
               void (async () => {
                 for (let i = 0; i < 8; i++) {
@@ -458,6 +462,8 @@ export function ChatThread({
   /* --------------------------------------------------------------- view */
 
   const showEmptyState = messages.length === 0 && !inflight;
+  const lastMessage = messages.at(-1);
+  const retryingSavedQuestion = !scoped && lastMessage?.role === "user" && lastMessage.content === inflight?.question;
 
   // Aggregate context for the title-bar metadata strip:
   //   N turns  = number of user messages in this chat
@@ -626,14 +632,16 @@ export function ChatThread({
               )}
             >
               {/* User message */}
-              <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-                  You asked
-                </p>
-                <p className="mt-2 whitespace-pre-wrap font-body text-[15px] leading-[1.55] text-heading">
-                  {inflight.question}
-                </p>
-              </div>
+              {!retryingSavedQuestion && (
+                <div>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+                    You asked
+                  </p>
+                  <p className="mt-2 whitespace-pre-wrap font-body text-[15px] leading-[1.55] text-heading">
+                    {inflight.question}
+                  </p>
+                </div>
+              )}
 
               {/* Three states: error, pre-delta reading, streaming answer */}
               {inflight.error ? (
