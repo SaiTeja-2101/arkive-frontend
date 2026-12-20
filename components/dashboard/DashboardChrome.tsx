@@ -57,6 +57,7 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 function activeFromPath(pathname: string): string {
   if (pathname === "/dashboard") return "home";
   if (pathname === "/dashboard/search") return "search";
+  if (pathname === "/dashboard/review-uploads") return "review-uploads";
   if (pathname.startsWith("/dashboard/recent")) return "recent";
   if (pathname.startsWith("/dashboard/collections")) return "collections";
   if (pathname.startsWith("/dashboard/shared")) return "shared";
@@ -170,7 +171,7 @@ function TopBar({
         "px-4 sm:px-8 md:px-12",
       )}
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
         {onOpenMobileMenu && (
           <button
             type="button"
@@ -188,17 +189,17 @@ function TopBar({
             </svg>
           </button>
         )}
-        <span className="font-mono text-[12px] uppercase tracking-[0.2em] text-muted">
+        <span className="hidden font-mono text-[12px] uppercase tracking-[0.2em] text-muted sm:inline">
           Workspace
         </span>
-        <span aria-hidden className="text-muted">
+        <span aria-hidden className="hidden text-muted sm:inline">
           /
         </span>
-        <span className="font-mono text-[12px] uppercase tracking-[0.2em] text-heading">
+        <span className="truncate font-mono text-[12px] uppercase tracking-[0.2em] text-heading">
           {label}
         </span>
 
-        <span aria-hidden className="ml-4 inline-flex items-center gap-1.5 font-mono text-[11.5px] text-muted">
+        <span aria-hidden className="ml-4 hidden shrink-0 items-center gap-1.5 font-mono text-[11.5px] text-muted lg:inline-flex">
           <span className="relative h-1.5 w-1.5">
             <span className="absolute inset-0 rounded-full bg-accent" />
             <span className="absolute inset-0 animate-ping rounded-full bg-accent/60" />
@@ -207,7 +208,7 @@ function TopBar({
         </span>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           aria-label="Notifications"
@@ -354,6 +355,7 @@ export type DashboardContextValue = {
   refetchSuggestions: () => Promise<void>;
   refetchStorage: () => Promise<void>;
   onFileDeleted: (id: string) => void;
+  onReviewedFile: (id: string, name: string, filings: Pick<BackendCollectionSummary, "id" | "name" | "kind">[]) => void;
   bumpSharedReload: () => void;
   /** Increments on any folder mutation so an open folder page reloads live. */
   collectionsVersion: number;
@@ -485,13 +487,13 @@ export function DashboardChrome({
   const [files, setFiles] = useState<FileItem[]>(initialFiles);
   const [storage, setStorage] = useState<StorageUsage | null>(null);
   const [sharedReloadKey, setSharedReloadKey] = useState(0);
-  const refetchStorage = useCallback(async () => {
-    try {
-      setStorage(await getStorage());
-    } catch {
-      /* best-effort */
-    }
-  }, []);
+  const refetchStorage = useCallback(
+    () => getStorage().then(
+      (usage) => setStorage(usage),
+      () => { /* best-effort */ },
+    ),
+    [],
+  );
   useEffect(() => {
     void refetchStorage();
   }, [refetchStorage]);
@@ -586,6 +588,16 @@ export function DashboardChrome({
     },
     [notifyFilesChanged],
   );
+
+  const onReviewedFile = useCallback((id: string, name: string, filings: Pick<BackendCollectionSummary, "id" | "name" | "kind">[]) => {
+    const automatic = filings.find((filing) => filing.kind === "auto");
+    const patch = { name, collection: automatic?.name ?? filings[0]?.name, autoCollectionId: automatic?.id };
+    setFiles((files) => files.map((file) => file.id === id ? { ...file, ...patch } : file));
+    setFileDetail((file) => file?.id === id ? { ...file, ...patch } : file);
+    notifyFilesChanged();
+    void refetchCollections();
+    notifyCollectionsChanged();
+  }, [notifyFilesChanged, refetchCollections, notifyCollectionsChanged]);
 
   // Kebab / viewer actions → open the matching global dialog.
   const openShare = useCallback((file: FileItem) => setShareTarget(file), []);
@@ -811,6 +823,7 @@ export function DashboardChrome({
     refetchSuggestions,
     refetchStorage,
     onFileDeleted,
+    onReviewedFile,
     bumpSharedReload: () => setSharedReloadKey((k) => k + 1),
     collectionsVersion,
     notifyCollectionsChanged,
@@ -860,7 +873,7 @@ export function DashboardChrome({
             onOpenMobileMenu={() => setSidebarMobileOpen(true)}
           />
 
-          <div className={active === "search"
+          <div className={active === "search" || active === "review-uploads"
             ? "mx-auto w-full max-w-[1600px] px-4 pb-10 pt-7 sm:px-7 lg:px-9 lg:pt-9"
             : "mx-auto w-full max-w-[1180px] px-8 pb-32 pt-12 md:px-12 md:pt-16"}>
             {children}

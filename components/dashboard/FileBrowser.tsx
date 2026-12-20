@@ -909,7 +909,7 @@ export function FileBrowser({
                     {c.fileCount} file{c.fileCount === 1 ? "" : "s"}
                     {c.size ? ` · ${c.size}` : ""}
                   </span>
-                  <span className="font-mono text-[11.5px] text-muted">
+                  <span suppressHydrationWarning className="font-mono text-[11.5px] text-muted">
                     {c.updated}
                   </span>
                 </div>

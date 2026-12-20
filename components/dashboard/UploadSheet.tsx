@@ -10,6 +10,8 @@ import {
   type DragEvent,
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   IMAGE_TEXT_LABELS,
@@ -391,6 +393,9 @@ export function UploadSheet({
                   <p className="mt-1 font-body text-[13.5px] text-muted">
                     Drop files here or choose files or a folder below.
                   </p>
+                  <Link href="/dashboard/review-uploads" onClick={onClose} className="mt-3 inline-flex items-center gap-1.5 rounded text-xs font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
+                    Review uploads <ArrowUpRight size={13} aria-hidden="true" />
+                  </Link>
                 </div>
                 <button
                   type="button"
