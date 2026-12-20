@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
+import { PanelRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { consumeChatStream, type SourceRef } from "@/lib/chat-stream";
@@ -20,6 +21,7 @@ import { FileTile } from "./FileBrowser";
 import { formatBytes, kindForName, type FileItem } from "./data";
 import { triggerChatListRefresh } from "./chat-history-bus";
 import { useAskMobile } from "./AskShell";
+import { FileChatEmpty, FileChatNotice, FileChatSource, type FileChatScope } from "./FileChatSource";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -37,6 +39,17 @@ const DEFAULT_SUGGESTIONS = [
   "Which files mention deadlines or due dates?",
 ];
 
+const FILE_CHAT_ERRORS: Record<string, string> = {
+  ai_daily_limit: "Today’s AI allowance is used up. Try again after the daily reset.",
+  ai_unavailable: "AI is temporarily unavailable. Try your question again in a moment.",
+  file_unavailable: "This file is unavailable.",
+  file_processing: "This file is still processing.",
+  file_processing_failed: "Arkive couldn’t finish processing this file.",
+  file_no_text: "Arkive couldn’t extract text from this file.",
+  file_changed: "This file changed while Atlas was answering. Check its current status and try again.",
+  chat_changed: "Another message was added to this chat. Try your question again.",
+};
+
 /* -------------------------------------------------------------------------- */
 /* ChatThread — right column of /dashboard/ask/[chatId]                        */
 /* -------------------------------------------------------------------------- */
@@ -47,16 +60,49 @@ export function ChatThread({
   initialMessages,
   initialQuestion,
   suggestions = DEFAULT_SUGGESTIONS,
+  scope = null,
 }: {
   chatId: string;
   title: string;
   initialMessages: ChatMessage[];
   initialQuestion: string | null;
   suggestions?: string[];
+  scope?: FileChatScope | null;
 }) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const askMobile = useAskMobile();
+  const scoped = scope !== null;
+  const scopeStatus = scope?.status;
+  const fileBlocked = scoped && scopeStatus !== "ready";
+  const [passage, setPassage] = useState<SourceRef | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const showFileSource = useCallback((source?: SourceRef) => {
+    if (source) setPassage(source);
+    if (!panelRef.current?.getClientRects().length && !dialogRef.current?.open) {
+      dialogRef.current?.showModal();
+    }
+  }, []);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(() => {
+      if (panel.getClientRects().length && dialogRef.current?.open) dialogRef.current.close();
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [scoped]);
+
+  useEffect(() => {
+    if (scopeStatus !== "file_processing") return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [router, scopeStatus]);
 
   const [title, setTitle] = useState(initialTitle);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -194,7 +240,7 @@ export function ChatThread({
   const send = useCallback(
     async (q: string) => {
       const trimmed = q.trim();
-      if (!trimmed) return;
+      if (!trimmed || fileBlocked || (scoped && streamingActiveRef.current)) return;
 
       abortRef.current?.abort();
       const ctrl = new AbortController();
@@ -234,6 +280,15 @@ export function ChatThread({
         );
 
         if (!res.ok || !res.body) {
+          if (scoped) {
+            const body = await res.json().catch(() => null) as { error?: string } | null;
+            if (body?.error === "chat_changed") {
+              const latest = await apiFetch<{ messages: ChatMessage[] }>(`/api/chats/${chatId}`).catch(() => null);
+              if (latest) setMessages(latest.messages);
+            }
+            if (body?.error?.startsWith("file_")) router.refresh();
+            throw new Error(FILE_CHAT_ERRORS[body?.error ?? ""] ?? "Atlas couldn’t answer. Try again.");
+          }
           const text = await res.text().catch(() => "");
           throw new Error(`HTTP ${res.status} ${text}`.trim());
         }
@@ -290,7 +345,7 @@ export function ChatThread({
             // Live title: a brand-new chat gets its real title generated
             // server-side in the background. Poll briefly so the header + chat
             // history update without needing a page reload.
-            if (titleRef.current === "New chat") {
+            if (!scoped && titleRef.current === "New chat") {
               void (async () => {
                 for (let i = 0; i < 8; i++) {
                   await new Promise((r) => setTimeout(r, 1500));
@@ -313,6 +368,7 @@ export function ChatThread({
             return;
           }
         }
+        throw new Error("The answer was interrupted. Try again.");
       } catch (err) {
         streamingActiveRef.current = false;
         if ((err as Error).name === "AbortError") return;
@@ -322,20 +378,20 @@ export function ChatThread({
         );
       }
     },
-    [chatId, reduceMotion, ensurePump],
+    [chatId, reduceMotion, ensurePump, fileBlocked, router, scoped],
   );
 
   // Auto-fire initial question once (from `?q=` query param when arriving
   // from the empty-state new-chat composer).
   useEffect(() => {
     if (initialFiredRef.current) return;
-    if (!initialQuestion) return;
+    if (!initialQuestion || scoped) return;
     if (initialMessages.length > 0) return;
     initialFiredRef.current = true;
     // Strip the q param so reloading doesn't replay it.
     router.replace(`/dashboard/ask/${chatId}`);
     void send(initialQuestion);
-  }, [initialQuestion, initialMessages.length, chatId, send, router]);
+  }, [initialQuestion, initialMessages.length, chatId, scoped, send, router]);
 
   /* ----------------------------------------------------------------- form */
 
@@ -424,7 +480,8 @@ export function ChatThread({
       : `${meta.turns} turn${meta.turns === 1 ? "" : "s"} · ${meta.sources} source${meta.sources === 1 ? "" : "s"}`;
 
   return (
-    <div className="relative flex h-screen flex-col">
+    <div className="flex h-dvh min-w-0">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Ambient sage glow at the top of the conversation surface */}
       <div
         aria-hidden
@@ -436,7 +493,7 @@ export function ChatThread({
       />
 
       {/* Title bar */}
-      <div className="relative z-10 sticky top-0 flex h-[56px] items-center gap-2 border-b border-line/70 bg-bg/85 px-4 sm:px-7 backdrop-blur-xl">
+      <div className="relative z-10 flex h-[57px] shrink-0 items-center gap-2 border-b border-line/70 bg-bg/85 px-3 sm:px-6 backdrop-blur-xl">
         {askMobile && (
           <>
             <button
@@ -461,14 +518,19 @@ export function ChatThread({
             </button>
           </>
         )}
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
+        <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted", scoped && "hidden sm:inline-flex")}>
           <SparkGlyph className="h-3 w-3 text-accent" />
           Atlas
         </span>
-        <span aria-hidden className="text-muted">
+        <span aria-hidden className={cn("text-muted", scoped && "hidden sm:inline")}>
           /
         </span>
-        {editingTitle ? (
+        {scope ? (
+          <div className="min-w-0 flex-1">
+            <p title={scope.name ?? undefined} className="truncate font-heading text-sm font-semibold text-heading">{scope.name ?? title}</p>
+            <p className="text-[11px] text-muted">Asking this file</p>
+          </div>
+        ) : editingTitle ? (
           <form onSubmit={commitTitle} className="flex-1">
             <input
               ref={titleInputRef}
@@ -498,7 +560,18 @@ export function ChatThread({
             {title}
           </button>
         )}
-        {metaLabel && (
+        {scoped && (
+          <button
+            type="button"
+            title="View source"
+            aria-label="View source"
+            onClick={() => showFileSource()}
+            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-accent hover:bg-card focus-visible:outline-2 focus-visible:outline-accent @min-[760px]:hidden"
+          >
+            <PanelRight size={17} aria-hidden />
+          </button>
+        )}
+        {!scoped && metaLabel && (
           <span
             aria-label="Conversation context"
             className={cn(
@@ -512,9 +585,13 @@ export function ChatThread({
       </div>
 
       {/* Scrollable body */}
-      <div ref={scrollerRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[760px] px-8 pb-16 pt-10">
-          {showEmptyState && (
+      <div ref={scrollerRef} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto w-full max-w-[760px] px-5 pb-12 pt-7 sm:px-8 sm:pt-10">
+          {scope && scope.status !== "ready" && <FileChatNotice status={scope.status} />}
+          {showEmptyState && scoped && !fileBlocked && (
+            <FileChatEmpty onSummarize={() => void send("Summarize this file")} />
+          )}
+          {showEmptyState && !scoped && (
             <EmptyState
               onPick={(q) => {
                 setDraft("");
@@ -532,6 +609,7 @@ export function ChatThread({
                   assistant={pair.assistant}
                   streaming={false}
                   onOpenSource={openSource}
+                  onShowPassage={scoped ? showFileSource : undefined}
                 />
               ))}
             </div>
@@ -559,21 +637,19 @@ export function ChatThread({
 
               {/* Three states: error, pre-delta reading, streaming answer */}
               {inflight.error ? (
-                <div className="rounded-lg border border-line bg-card/60 px-4 py-3">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-                    Something broke
-                  </p>
-                  <p className="mt-2 font-body text-[14px] text-fg">
+                <div role="alert" className="rounded-lg border border-line bg-card/60 px-4 py-3">
+                  <p className="font-body text-[14px] text-fg">
                     {inflight.error}
                   </p>
                   <button
                     type="button"
                     onClick={() => send(inflight.question)}
+                    disabled={fileBlocked}
                     className={cn(
                       "mt-3 inline-flex h-8 items-center rounded-full px-3 outline-none",
                       "bg-accent font-body text-[12.5px] font-medium text-accent-on",
                       "transition-colors duration-200 hover:bg-accent-hover",
-                      "focus-visible:ring-2 focus-visible:ring-accent/50",
+                      "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
                     )}
                   >
                     Try again
@@ -582,6 +658,7 @@ export function ChatThread({
               ) : inflight.answer === "" ? (
                 <ReadingIndicator
                   stage={inflight.sources.length === 0 ? "retrieving" : "composing"}
+                  scoped={scoped}
                 />
               ) : (
                 <MessagePair
@@ -595,6 +672,7 @@ export function ChatThread({
                   }}
                   streaming
                   onOpenSource={openSource}
+                  onShowPassage={scoped ? showFileSource : undefined}
                 />
               )}
             </motion.div>
@@ -605,7 +683,7 @@ export function ChatThread({
       {/* Composer */}
       <form
         onSubmit={onSubmit}
-        className="border-t border-line/70 bg-bg/70 px-6 py-4 backdrop-blur-xl"
+        className="shrink-0 border-t border-line/70 bg-bg/80 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 sm:pt-4"
       >
         <div className="mx-auto w-full max-w-[760px]">
           <div
@@ -621,23 +699,27 @@ export function ChatThread({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onComposerKey}
+              aria-label={scoped ? "Ask about this file" : "Ask Atlas"}
+              maxLength={2000}
               placeholder={
-                messages.length === 0 && !inflight
+                fileBlocked ? "Questions are unavailable for this file"
+                : scoped ? "Ask about this file…"
+                : messages.length === 0 && !inflight
                   ? "Ask anything about your files…"
                   : "Ask a follow-up…"
               }
               rows={1}
-              disabled={isStreaming}
+              disabled={isStreaming || fileBlocked}
               style={{ overflowY: "hidden" }}
               className={cn(
-                "flex-1 resize-none bg-transparent outline-none",
+                "min-w-0 flex-1 resize-none bg-transparent outline-none",
                 "font-body text-[14.5px] leading-[1.5] tracking-[-0.005em] text-heading",
                 "placeholder:text-muted",
               )}
             />
             <motion.button
               type="submit"
-              disabled={isStreaming || !draft.trim()}
+              disabled={fileBlocked || isStreaming || !draft.trim()}
               whileTap={reduceMotion ? undefined : { scale: 0.96 }}
               transition={{ duration: 0.14, ease: EASE }}
               aria-label="Send"
@@ -661,11 +743,30 @@ export function ChatThread({
               )}
             </motion.button>
           </div>
-          <p className="mt-2 font-mono text-[10.5px] tracking-tight text-muted">
+          <p className="mt-2 hidden font-mono text-[10.5px] tracking-tight text-muted sm:block">
             Enter to send · Shift+Enter for newline
           </p>
         </div>
       </form>
+    </div>
+
+      {scope && (
+        <FileChatSource
+          scope={scope}
+          passage={passage}
+          panelRef={panelRef}
+          dialogRef={dialogRef}
+          onOpenFile={() => {
+            dialogRef.current?.close();
+            openSource({
+              id: 0,
+              fileId: scope.fileId,
+              name: scope.name ?? title,
+              snippets: [],
+            });
+          }}
+        />
+      )}
 
       {/* Source viewer — clicking a cited source opens the real file */}
       <FileDetailModal
@@ -738,11 +839,13 @@ function MessagePair({
   assistant,
   streaming,
   onOpenSource,
+  onShowPassage,
 }: {
   user: ChatMessage | null;
   assistant: ChatMessage | null;
   streaming: boolean;
   onOpenSource?: (s: SourceRef) => void;
+  onShowPassage?: (s: SourceRef) => void;
 }) {
   const sourceRefs = useRef<Map<number, HTMLLIElement>>(new Map());
   const jumpToSource = useCallback((id: number) => {
@@ -775,12 +878,16 @@ function MessagePair({
             <MarkdownAnswer
               text={assistant.content}
               sources={assistant.sources ?? []}
-              onJumpToSource={jumpToSource}
+              onJumpToSource={(id) => {
+                if (!onShowPassage) return jumpToSource(id);
+                const source = assistant.sources?.find((item) => item.id === id);
+                if (source) onShowPassage(source);
+              }}
               streaming={streaming}
             />
           </div>
 
-          {assistant.sources && assistant.sources.length > 0 && (
+          {!onShowPassage && assistant.sources && assistant.sources.length > 0 && (
             <div className="mt-7">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
                 Sources{" "}
@@ -906,12 +1013,14 @@ function SparkGlyph({ className }: { className?: string }) {
 /* -------------------------------------------------------------------------- */
 function ReadingIndicator({
   stage,
+  scoped,
 }: {
   stage: "retrieving" | "composing";
+  scoped: boolean;
 }) {
   const label =
     stage === "retrieving"
-      ? "Atlas is reading your files…"
+      ? scoped ? "Atlas is reading this file…" : "Atlas is reading your files…"
       : "Composing answer…";
   return (
     <div>

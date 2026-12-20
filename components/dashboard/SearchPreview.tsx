@@ -6,6 +6,7 @@ import { apiFetch, downloadFile, type BackendFile } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { backendToFileItem, formatBytes, type FileItem } from "./data";
 import { FilePreview, PreviewLoading, PreviewMessage } from "./FilePreview";
+import { AskThisFileButton } from "./AskThisFileButton";
 
 type Detail =
   | { status: "loading" }
@@ -151,7 +152,12 @@ export function SearchPreview({ fileId, name, onClose, onOpened }: {
         </div>
         <div className="min-w-0 px-4 pb-3 lg:px-5">
           <h2 id="search-preview-title" title={filename} className="truncate font-heading text-lg font-semibold tracking-tight text-heading">{filename}</h2>
-          {file && <p className="mt-0.5 font-mono text-xs text-fg/75">{formatBytes(file.size)}</p>}
+          {file && (
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p className="font-mono text-xs text-fg/75">{formatBytes(file.size)}</p>
+              <AskThisFileButton key={file.id} fileId={file.id} />
+            </div>
+          )}
           {downloadError && <p role="alert" className="mt-2 text-sm text-fg">The download couldn’t start. Try again.</p>}
         </div>
       </header>

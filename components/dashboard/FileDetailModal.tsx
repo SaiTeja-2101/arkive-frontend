@@ -1,5 +1,7 @@
 "use client";
 
+import { AskThisFileButton } from "./AskThisFileButton";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Download } from "lucide-react";
@@ -263,6 +265,7 @@ export function FileDetailModal({
                   </p>
                 </div>
 
+                {d && detail && state === "ready" && <AskThisFileButton key={detail.id} fileId={detail.id} compact />}
                 <button
                   type="button"
                   onClick={handleDownload}

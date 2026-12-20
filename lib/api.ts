@@ -23,6 +23,7 @@ export type BackendFile = {
   extractedText: string | null;
   status: "uploaded" | "extracting" | "ready" | "failed";
   searchIndex?: "filename" | "keyword" | "semantic";
+  imageTextStatus?: "ready" | "empty" | "unsupported" | "unavailable" | null;
   createdAt: string;
   deletedAt: string | null;
   lastOpenedAt?: string | null;

@@ -117,6 +117,7 @@ export type UploadJob = {
   needsFile?: boolean;
   retryable?: boolean;
   searchIndex?: BackendFile["searchIndex"];
+  imageTextStatus?: BackendFile["imageTextStatus"];
   collection?: string;
   // Wall-clock timestamp when uploaded; used to display "just now" etc.
   addedAt: number;
@@ -127,11 +128,18 @@ export const PROCESSING_LABELS: Record<ProcessingStep, string> = {
   organizing: "Adding to collection…",
   extracting: "Extracting text…",
   transcribing: "Transcribing audio…",
-  reading: "Reading image…",
+  reading: "Reading image text…",
   categorizing: "Categorizing…",
   preview: "Generating preview…",
   duplicates: "Detecting duplicates…",
   done: "Ready",
+};
+
+export const IMAGE_TEXT_LABELS: Record<NonNullable<BackendFile["imageTextStatus"]>, string> = {
+  ready: "Image text is searchable",
+  empty: "No readable text found",
+  unsupported: "Text recognition isn’t supported for this image format or size",
+  unavailable: "Image text recognition is unavailable",
 };
 
 const KIND_BY_EXT: Record<string, FileKind> = {

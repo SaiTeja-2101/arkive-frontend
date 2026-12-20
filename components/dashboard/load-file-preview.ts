@@ -1,6 +1,10 @@
 import {
-  ARCHIVE_ENTRIES, decodePreviewText, type ArchiveEntry, type PreviewData, type PreviewKind,
+  ARCHIVE_ENTRIES, decodePreviewText, isDocx, type ArchiveEntry, type PreviewData, type PreviewKind,
 } from "@/lib/preview-formats";
+
+import type { WordPreviewData } from "./word-preview";
+
+export type BufferedPreviewData = PreviewData | WordPreviewData;
 
 const MIB = 1024 * 1024;
 const BYTE_LIMITS = { pdf: 40 * MIB, sheet: 12 * MIB, document: 16 * MIB, archive: 24 * MIB, markdown: 512 * 1024, text: MIB };
@@ -114,6 +118,14 @@ async function readPackage(bytes: Uint8Array, archive: boolean): Promise<Preview
     if (nodes.length > 1000) limited = true;
     const paragraphs = nodes.slice(0, 1000).map((node) => {
       if (path === "content.xml") return node.textContent?.slice(0, 4000) ?? "";
+      if (path === "word/document.xml") {
+        return Array.from(node.getElementsByTagNameNS(node.namespaceURI, "*"), (part) => {
+          if (part.localName === "t") return part.textContent;
+          if (part.localName === "tab" || part.localName === "ptab") return "\t";
+          if (part.localName === "br" || part.localName === "cr") return "\n";
+          return "";
+        }).join("").slice(0, 4000);
+      }
       return [...node.getElementsByTagNameNS("*", "t")].map((part) => part.textContent).join("").slice(0, 4000);
     }).filter((paragraph) => paragraph.trim());
     return { title: slide ? `Slide ${slide}` : "", paragraphs };
@@ -127,7 +139,7 @@ export async function loadBufferedPreview(
   file: { name: string; mime: string; size: number },
   url: string,
   signal: AbortSignal,
-): Promise<PreviewData | { kind: "pdf"; blob: Blob }> {
+): Promise<BufferedPreviewData | { kind: "pdf"; blob: Blob }> {
   if (!canBufferPreview(kind, file.size)) throw new Error("This file exceeds the preview size limit.");
   const bytes = await readPreviewBytes(url, kind, signal);
   switch (kind) {
@@ -139,8 +151,13 @@ export async function loadBufferedPreview(
     case "sheet":
       return readWorkbook(bytes.buffer, file, signal);
     case "document":
+      if (isDocx(file)) {
+        const { readWordPreview } = await import("./word-preview");
+        return readWordPreview(bytes, signal);
+      }
+      return readPackage(bytes, false);
     case "archive":
-      return readPackage(bytes, kind === "archive");
+      return readPackage(bytes, true);
     default:
       return { kind: "source", text: decodePreviewText(bytes) };
   }

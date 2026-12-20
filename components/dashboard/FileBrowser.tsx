@@ -9,6 +9,7 @@ import {
 } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
+  IMAGE_TEXT_LABELS,
   PROCESSING_LABELS,
   type Collection,
   type FileItem,
@@ -423,7 +424,7 @@ function UploadInlineRow({
               <p className="text-xs text-fg/80">{job.message}</p>
             )}
             {isReady && (
-              <span className="inline-flex items-center gap-1.5 font-body text-[12.5px] text-fg">
+              <span className="inline-flex flex-wrap items-center gap-1.5 font-body text-[12.5px] text-fg">
                 <span
                   aria-hidden
                   className="grid h-4 w-4 place-items-center rounded-full bg-accent text-accent-on"
@@ -434,6 +435,7 @@ function UploadInlineRow({
                 </span>
                 Added{job.collection ? ` to ${job.collection}` : ""}{" "}
                 <span className="font-serif italic text-accent">just now.</span>
+                {job.imageTextStatus && <span className="text-muted">· {IMAGE_TEXT_LABELS[job.imageTextStatus]}</span>}
               </span>
             )}
           </div>
@@ -627,8 +629,9 @@ function UploadCard({ job }: { job: UploadJob }) {
         )}
         {job.stage === "ready" && (
           <p className="font-body text-[12.5px] text-fg">
-            Added{" "}
-            <span className="font-serif italic text-accent">just now.</span>
+            {job.imageTextStatus ? IMAGE_TEXT_LABELS[job.imageTextStatus] : (
+              <>Added{" "}<span className="font-serif italic text-accent">just now.</span></>
+            )}
           </p>
         )}
       </div>

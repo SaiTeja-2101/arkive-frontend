@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { serverApiFetch } from "@/lib/server-api";
 import { ChatThread, type ChatMessage } from "@/components/dashboard/ChatThread";
 import { buildPromptSuggestions } from "@/lib/prompt-suggestions";
+import type { FileChatScope } from "@/components/dashboard/FileChatSource";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ type ChatDetail = {
     title: string;
     createdAt: string;
     lastMessageAt: string;
+    scope: FileChatScope | null;
   };
   messages: ChatMessage[];
 };
@@ -53,19 +55,23 @@ export default async function ChatPage({
   }
 
   let suggestions: string[] = buildPromptSuggestions([]);
-  try {
-    const filesBody = await serverApiFetch<FilesBody>(
-      "/api/files",
-      session.access_token,
-    );
-    suggestions = buildPromptSuggestions(filesBody.files ?? []);
-  } catch {
-    // keep generic
+  if (!detail.chat.scope) {
+    try {
+      const filesBody = await serverApiFetch<FilesBody>(
+        "/api/files",
+        session.access_token,
+      );
+      suggestions = buildPromptSuggestions(filesBody.files ?? []);
+    } catch {
+      // keep generic
+    }
   }
 
   return (
     <ChatThread
+      key={detail.chat.id}
       chatId={detail.chat.id}
+      scope={detail.chat.scope}
       title={detail.chat.title}
       initialMessages={detail.messages}
       initialQuestion={q ?? null}

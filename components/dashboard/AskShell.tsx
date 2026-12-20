@@ -131,7 +131,7 @@ export function AskShell({
             mobileOpen={historyMobileOpen}
             onMobileClose={() => setHistoryMobileOpen(false)}
           />
-          <main className="min-h-screen flex-1 bg-bg md:border-l md:border-line/70">
+          <main className="@container min-h-screen min-w-0 flex-1 bg-bg md:border-l md:border-line/70">
             {children}
           </main>
         </div>

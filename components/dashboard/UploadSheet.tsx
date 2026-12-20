@@ -12,6 +12,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
+  IMAGE_TEXT_LABELS,
   PROCESSING_LABELS,
   type FileKind,
   type UploadJob,
@@ -86,7 +87,8 @@ function UploadRow({ job, onCancel, onRetry, onReplace }: {
   const needsAttention = job.stage === "error" || job.stage === "paused";
   const replacementInput = useRef<HTMLInputElement>(null);
   const percent = Math.floor(Math.max(0, Math.min(100, job.progress)));
-  const readyLabel = job.searchIndex === "filename" ? "Searchable by filename"
+  const readyLabel = job.imageTextStatus ? IMAGE_TEXT_LABELS[job.imageTextStatus]
+    : job.searchIndex === "filename" ? "Searchable by filename"
     : job.searchIndex === "keyword" ? "Searchable by keyword"
     : job.searchIndex === "semantic" ? "Semantic index ready" : "Ready";
 

@@ -4,11 +4,14 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Archive, FileText, RefreshCw } from "lucide-react";
 import { getFileDownloadUrl, type BackendFile } from "@/lib/api";
-import { getPreviewKind, type PreviewData } from "@/lib/preview-formats";
+import { getPreviewKind, isDocx, type PreviewData } from "@/lib/preview-formats";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "./data";
-import { canBufferPreview, isBufferedPreview, loadBufferedPreview } from "./load-file-preview";
+import { canBufferPreview, isBufferedPreview, loadBufferedPreview, type BufferedPreviewData } from "./load-file-preview";
+import { WordDocumentPreview } from "./WordDocumentPreview";
 import { Spinner } from "./Spinner";
+import { WordIndexStatus } from "./WordIndexStatus";
+import { TextIndexStatus } from "./TextIndexStatus";
 import { MediaPreviewPlayer } from "./MediaPreviewPlayer";
 
 const MarkdownFilePreview = dynamic(() => import("./MarkdownFilePreview"), { loading: () => <PreviewLoading /> });
@@ -17,9 +20,21 @@ type PreviewState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "url"; url: string }
-  | { status: "data"; data: PreviewData };
+  | { status: "data"; data: BufferedPreviewData };
 
 export function FilePreview({ file }: { file: BackendFile }) {
+  const showWordIndex = isDocx(file) && file.extractedText === null && file.status !== "uploaded";
+  const showImageIndex = file.mime.startsWith("image/") && file.imageTextStatus !== undefined && file.status !== "uploaded";
+  return (
+    <>
+      {showWordIndex && <WordIndexStatus key={file.id} file={file} />}
+      {showImageIndex && <TextIndexStatus key={file.id} file={file} kind="image" />}
+      <FilePreviewContent key={file.id} file={file} />
+    </>
+  );
+}
+
+function FilePreviewContent({ file }: { file: BackendFile }) {
   const { id, mime, name, size } = file;
   const kind = getPreviewKind(file);
   const [state, setState] = useState<PreviewState>({ status: "loading" });
@@ -72,7 +87,11 @@ export function FilePreview({ file }: { file: BackendFile }) {
 
   if (kind === "unsupported") return <PreviewMessage message="Inline preview isn’t available for this format." />;
   if (kind === "extracted") return <TextPreview text={file.extractedText ?? ""} label="Extracted text" />;
-  if (isBufferedPreview(kind) && !canBufferPreview(kind, size)) return <PreviewMessage message="This file exceeds the preview size limit." />;
+  const overLimit = isBufferedPreview(kind) && !canBufferPreview(kind, size);
+  if (isDocx(file) && file.extractedText?.trim() && (overLimit || state.status === "error")) {
+    return <TextPreview text={file.extractedText} label="Extracted Word text" />;
+  }
+  if (overLimit) return <PreviewMessage message="This file exceeds the preview size limit." />;
   if (kind === "pdf" && typeof navigator !== "undefined" && navigator.pdfViewerEnabled === false) return <PreviewMessage message="This browser doesn’t have an inline PDF viewer." />;
   if (state.status === "loading") return <PreviewLoading />;
   if (state.status === "error") return <PreviewMessage message={state.message} onRetry={retry} />;
@@ -82,6 +101,7 @@ export function FilePreview({ file }: { file: BackendFile }) {
     if (data.kind === "workbook") return <WorkbookPreview data={data} />;
     if (data.kind === "archive") return <ArchivePreview data={data} />;
     if (data.kind === "document") return <DocumentPreview data={data} />;
+    if (data.kind === "word") return <WordDocumentPreview data={data} />;
     if (!data.text.trim()) return <PreviewMessage message="This file is empty." showDownload={false} />;
     if (kind === "markdown") return <MarkdownPreview text={data.text} />;
     return <TextPreview text={data.text} label="Text" />;
@@ -257,7 +277,7 @@ function DocumentPreview({ data }: { data: Extract<PreviewData, { kind: "documen
         <section key={index} className="mb-5 break-words last:mb-0">
           {title && <h3 className="mb-2 text-sm font-semibold text-accent">{title}</h3>}
           {paragraphs.length === 0 ? <p className="text-sm text-muted">No readable text.</p>
-            : paragraphs.map((paragraph, paragraphIndex) => <p key={paragraphIndex} className="mb-3">{paragraph}</p>)}
+            : paragraphs.map((paragraph, paragraphIndex) => <p key={paragraphIndex} className="mb-3 whitespace-pre-wrap">{paragraph}</p>)}
         </section>
       ))}
     </article>

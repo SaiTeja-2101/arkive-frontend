@@ -187,7 +187,13 @@ export function useUploadLifecycle(ownerId: string, {
         await callbacks.current.onSettledInCollection(finalFile.id, record.collectionId);
         signal.throwIfAborted();
       }
-      keep({}, { stage: "ready", step: undefined, message: undefined, searchIndex: finalFile.searchIndex });
+      keep({}, {
+        stage: "ready",
+        step: undefined,
+        message: undefined,
+        searchIndex: finalFile.searchIndex,
+        imageTextStatus: finalFile.imageTextStatus,
+      });
       callbacks.current.onComplete(finalFile, record.reservationId === finalFile.id);
     } catch (error) {
       if (signal.aborted) return;

@@ -18,9 +18,15 @@ for (const [kind, extensions] of [
   for (const extension of extensions.split(" ")) FORMATS[extension] = kind;
 }
 
+export function isDocx(file: { name: string; mime: string }): boolean {
+  return /\.docx$/i.test(file.name) ||
+    file.mime.toLowerCase().split(";")[0].trim() === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+}
+
 export function getPreviewKind(file: { name: string; mime: string; extractedText: string | null }): PreviewKind {
   const mime = file.mime.toLowerCase().split(";")[0].trim();
   const extension = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "";
+  if (isDocx(file)) return "document";
   if (mime === "application/pdf") return "pdf";
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("audio/")) return "audio";
