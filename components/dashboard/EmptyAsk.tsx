@@ -9,13 +9,10 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
 import { AtlasStart } from "./AtlasStart";
 import { apiFetch } from "@/lib/api";
 import { triggerChatListRefresh } from "./chat-history-bus";
 import { useAskMobile } from "./AskShell";
-
-const EASE = [0.25, 0.1, 0.25, 1] as const;
 
 const DEFAULT_SUGGESTIONS = [
   "Summarize my most recent file in two sentences.",
@@ -38,7 +35,6 @@ export function EmptyAsk({
   suggestions?: string[];
 }) {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
   const askMobile = useAskMobile();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -134,11 +130,10 @@ export function EmptyAsk({
               <textarea ref={inputRef} aria-label="Ask Atlas" value={draft} maxLength={2000}
                 onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey}
                 placeholder="Ask a question about your files…" rows={1} disabled={busy} />
-              <motion.button type="submit" aria-label="Send" disabled={busy || !draft.trim()}
-                whileTap={reduceMotion ? undefined : { scale: 0.96 }} transition={{ duration: 0.14, ease: EASE }}
+              <button type="submit" aria-label="Send" disabled={busy || !draft.trim()}
                 className="workspace-button workspace-primary">
                 {busy ? "Opening…" : "Send"}
-              </motion.button>
+              </button>
             </div>
             {failed && <p role="alert" className="mt-2 text-sm text-muted">Couldn’t start a chat. Try sending again.</p>}
           </form>

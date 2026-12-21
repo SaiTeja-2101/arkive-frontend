@@ -720,11 +720,9 @@ export function ChatThread({
                 "placeholder:text-muted",
               )}
             />
-            <motion.button
+            <button
               type="submit"
               disabled={fileBlocked || isStreaming || !draft.trim()}
-              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-              transition={{ duration: 0.14, ease: EASE }}
               aria-label="Send"
               className="workspace-button workspace-primary"
             >
@@ -738,7 +736,7 @@ export function ChatThread({
                   <path d="M5 12h14M13 6l6 6-6 6" />
                 </svg>
               )}
-            </motion.button>
+            </button>
           </div>
           <p className="workspace-meta mt-2 hidden sm:block">
             Enter to send · Shift+Enter for newline

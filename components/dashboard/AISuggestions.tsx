@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { motion, useReducedMotion, type Variants } from "framer-motion";
 
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -10,8 +9,6 @@ import type {
   BackendSuggestion,
   HydratedFile,
 } from "@/lib/api";
-
-const EASE = [0.25, 0.1, 0.25, 1] as const;
 
 /* -------------------------------------------------------------------------- */
 /* Quiet Intelligence — unified card feed for Phase 6 + Phase 7 signals.       */
@@ -110,7 +107,6 @@ export function AISuggestions({
   /** Open a collection's detail view (grouped-card "View" action). */
   onViewCollection?: (collectionId: string) => void;
 }) {
-  const reduceMotion = useReducedMotion();
   const [showAll, setShowAll] = useState(false);
 
   const cards = useMemo<AiCard[]>(() => {
@@ -176,21 +172,6 @@ export function AISuggestions({
   const visibleCards = showAll ? cards : cards.slice(0, 4);
   const canExpand = cards.length > 4;
 
-  const wrapper: Variants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: 0,
-        delayChildren: 0,
-      },
-    },
-  };
-
-  const row: Variants = {
-    hidden: { opacity: 0, y: 6 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: EASE } },
-  };
-
   if (!cards.length) return null;
 
   return (
@@ -204,14 +185,13 @@ export function AISuggestions({
           </button>
         )}
       </div>
-      <motion.ul initial={reduceMotion ? false : "hidden"} animate="visible" variants={wrapper}
-        className="workspace-panel divide-y divide-line">
+      <ul className="workspace-panel divide-y divide-line">
           {visibleCards.map((c) => (
-            <motion.li key={c.id} variants={row}>
+            <li key={c.id}>
               <CardButton card={c} />
-            </motion.li>
+            </li>
           ))}
-      </motion.ul>
+      </ul>
     </section>
   );
 }

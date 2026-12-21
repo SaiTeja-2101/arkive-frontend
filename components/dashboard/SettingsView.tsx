@@ -46,7 +46,6 @@ function Card({
 /* -------------------------------------------------------------------------- */
 export function SettingsView() {
   const d = useDashboard();
-  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     void d.refetchStorage();
@@ -66,18 +65,13 @@ export function SettingsView() {
               className="workspace-button workspace-quiet justify-start">{label}</a>
           ))}
         </nav>
-      <motion.div
-        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: EASE }}
-        className="flex min-w-0 flex-col gap-4"
-      >
-        <ProfileCard />
-        <AppearanceCard />
-        <StorageCard />
-        <PlanCard />
-        <AccountCard />
-      </motion.div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <ProfileCard />
+          <AppearanceCard />
+          <StorageCard />
+          <PlanCard />
+          <AccountCard />
+        </div>
       </div>
     </section>
   );

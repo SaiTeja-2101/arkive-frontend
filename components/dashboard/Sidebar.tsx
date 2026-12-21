@@ -335,13 +335,11 @@ function NewButton({
           mozdirectory: "",
         } as Record<string, string>)}
       />
-      <motion.button
+      <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        whileTap={reduceMotion ? undefined : { scale: 0.985 }}
-        transition={{ duration: 0.14, ease: EASE }}
         className="workspace-button group w-full"
       >
         <span
@@ -364,7 +362,7 @@ function NewButton({
         >
           {open ? "esc" : "N"}
         </span>
-      </motion.button>
+      </button>
 
       <AnimatePresence>
         {open && (
@@ -438,7 +436,6 @@ function StorageGauge({
   usedBytes: number;
   quotaBytes: number;
 }) {
-  const reduceMotion = useReducedMotion();
   const pct =
     quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 0;
 
@@ -464,12 +461,7 @@ function StorageGauge({
       </div>
 
       <div className="relative mt-2.5 h-[4px] w-full overflow-hidden rounded-full bg-card">
-        <motion.div
-          initial={reduceMotion ? false : { width: 0 }}
-          animate={{ width: `${pct}%` }}
-          transition={{ duration: 1.1, ease: EASE, delay: 0.2 }}
-          className="h-full rounded-full bg-accent"
-        />
+        <div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${pct}%` }} />
       </div>
 
     </div>
