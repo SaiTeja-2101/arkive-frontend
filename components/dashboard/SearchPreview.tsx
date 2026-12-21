@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { backendToFileItem, formatBytes, type FileItem } from "./data";
 import { FilePreview, PreviewLoading, PreviewMessage } from "./FilePreview";
 import { AskThisFileButton } from "./AskThisFileButton";
+import { ScreenshotTextActions } from "./ScreenshotTextActions";
+import { PdfPagePreparation } from "./PdfPagePreparation";
 
 type Detail =
   | { status: "loading" }
@@ -159,9 +161,11 @@ export function SearchPreview({ fileId, name, onClose, onOpened }: {
             </div>
           )}
           {downloadError && <p role="alert" className="mt-2 text-sm text-fg">The download couldn’t start. Try again.</p>}
+          {file?.mime.startsWith("image/") && <ScreenshotTextActions key={file.id} fileId={file.id} />}
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-card/45">
+        {file?.mime === "application/pdf" && <PdfPagePreparation key={file.id} fileId={file.id} />}
         {file && <FilePreview file={file} />}
         {detail.status === "loading" && <PreviewLoading />}
         {detail.status === "error" && (

@@ -7,6 +7,7 @@ export type SourceRef = {
   fileId: string;
   name: string;
   snippets: string[];
+  pageNumber?: number;
   /** File type + size for the source card (absent on older persisted messages). */
   mime?: string;
   size?: number;

@@ -2,16 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, File, FileSearch, FileText, Folder, Image, Music2, Search, Table2, Video, X } from "lucide-react";
+import { ArrowUpRight, CalendarDays, File, FileSearch, FileText, Folder, Image, Music2, Search, Table2, Video, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { getPreviewKind } from "@/lib/preview-formats";
-import { SEARCH_QUERY_LIMIT, SEARCH_RESULT_LIMIT, SEARCH_TYPES, parseSearchId, parseSearchType, searchHref, searchParams, type BackendSearchResult, type SearchFilters } from "@/lib/search";
+import { SEARCH_QUERY_LIMIT, SEARCH_RESULT_LIMIT, SEARCH_TYPES, UPLOAD_WINDOWS, hasSearch, parseSearchId, parseSearchType, parseUploadWindow, searchHref, searchParams, type BackendSearchResult, type SearchFilters } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "./data";
 import { useDashboard } from "./DashboardChrome";
 import { SearchExcerpt } from "./SearchExcerpt";
 import { SearchFilterMenu } from "./SearchFilterMenu";
 import { SearchPreview } from "./SearchPreview";
+import { SavedViews } from "./SavedViews";
 
 type SearchResponse = {
   key: string;
@@ -28,11 +29,12 @@ function fileRowId(id: string) {
 
 export function SearchWorkspace() {
   const params = useSearchParams();
-  const { collections, recordOpenedFile, refetchCollections } = useDashboard();
+  const { collections, recordOpenedFile, refetchCollections, filesVersion } = useDashboard();
   const filters: SearchFilters = {
     q: (params.get("q") ?? "").trim().slice(0, SEARCH_QUERY_LIMIT),
     type: parseSearchType(params.get("type")),
     collection: parseSearchId(params.get("collection")),
+    uploaded: parseUploadWindow(params.get("uploaded")),
   };
   const previewId = parseSearchId(params.get("preview"));
   const baseHref = searchHref(filters);
@@ -43,6 +45,8 @@ export function SearchWorkspace() {
   const inputRef = useRef<HTMLInputElement>(null);
   const closingPreview = useRef(false);
   const q = filters.q;
+  const searching = hasSearch(filters);
+  const dateFilter = filters.uploaded;
 
   useEffect(() => {
     void refetchCollections();
@@ -51,17 +55,20 @@ export function SearchWorkspace() {
   // The request identifies the results alone. Switching or closing a preview
   // keeps this key and the scroll container intact.
   useEffect(() => {
-    if (!q) return;
+    if (!searching) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
-    const path = "/api/search?" + requestKey + "&limit=" + SEARCH_RESULT_LIMIT;
+    const query = new URLSearchParams(requestKey);
+    query.set("limit", String(SEARCH_RESULT_LIMIT));
+    if (dateFilter) query.set("tz", Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const path = "/api/search?" + query.toString();
     void apiFetch<{ results: BackendSearchResult[] }>(path, { signal, cache: "no-store" }).then(({ results }) => {
       if (!signal.aborted) setResponse({ key: requestKey, attempt, results });
     }).catch(() => {
       if (!controller.signal.aborted) setResponse({ key: requestKey, attempt, results: null });
     });
     return () => controller.abort();
-  }, [q, requestKey, attempt]);
+  }, [searching, dateFilter, requestKey, attempt, filesVersion]);
 
   useEffect(() => {
     const lastFile = previousPreview.current;
@@ -124,13 +131,13 @@ export function SearchWorkspace() {
     }).sort((a, b) => a.name.localeCompare(b.name));
   }, [collections]);
 
-  const current = q && response?.key === requestKey && response.attempt === attempt ? response : null;
+  const current = searching && response?.key === requestKey && response.attempt === attempt ? response : null;
   const results = current?.results ?? [];
   const selectedFile = results.find((row) => row.id === previewId);
   const missingCollection = filters.collection && !collectionOptions.some((item) => item.id === filters.collection);
-  const loading = Boolean(q && !current);
+  const loading = searching && !current;
   const failed = current?.results === null;
-  const filterCount = Number(Boolean(filters.type)) + Number(Boolean(filters.collection));
+  const filterCount = [filters.type, filters.collection, dateFilter].filter(Boolean).length;
 
   return (
     <section aria-labelledby="search-title">
@@ -184,11 +191,26 @@ export function SearchWorkspace() {
           ]}
           onChange={(value) => applyFilters({ ...filters, collection: parseSearchId(value) })}
         />
+        <SearchFilterMenu label="Uploaded date" icon={CalendarDays} value={dateFilter ?? ""}
+          groups={[{ options: [{ value: "", label: "Any time" },
+            ...Object.entries(UPLOAD_WINDOWS).map(([value, label]) => ({ value, label }))] }]}
+          onChange={(value) => applyFilters({ ...filters, uploaded: parseUploadWindow(value) })}
+        />
         {filterCount > 0 && (
           <button type="button" onClick={() => applyFilters({ q })} className={cn("inline-flex h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-fg hover:text-heading", FOCUS)}>
             <X size={14} aria-hidden="true" /> Clear filters
           </button>
         )}
+        <SavedViews
+          filters={filters}
+          canSave={searching && !missingCollection}
+          collectionName={collectionOptions.find(({ id }) => id === filters.collection)?.name}
+          onOpen={(saved) => {
+            if (searchHref(saved) !== baseHref) applyFilters(saved);
+            else if (previewId) closePreview();
+            else setAttempt((value) => value + 1);
+          }}
+        />
       </div>
 
       <div className={cn(
@@ -201,7 +223,7 @@ export function SearchWorkspace() {
             <span aria-live="polite" className="min-w-0 truncate text-xs font-medium tabular-nums text-fg/75">
               {loading ? "Searching…" : current && !failed && (
                 results.length === SEARCH_RESULT_LIMIT ? "50 results shown" :
-                  results.length + (results.length === 1 ? " match" : " matches")
+                  results.length + (q ? results.length === 1 ? " match" : " matches" : results.length === 1 ? " file" : " files")
               )}
             </span>
           </header>
@@ -223,10 +245,10 @@ export function SearchWorkspace() {
                 <button type="button" className={cn("rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-heading hover:bg-card", FOCUS)}
                   onClick={() => setAttempt((value) => value + 1)}>Retry search</button>
               </SearchMessage>
-            ) : !q ? (
-              <SearchMessage title="Find a file" description="Search by name, a phrase from the file, or a topic you remember." />
+            ) : !searching ? (
+              <SearchMessage title="Find a file" description="Enter a search or choose a filter to browse your files." />
             ) : results.length === 0 ? (
-              <SearchMessage title="No matches" description={filterCount ? "Try a different search or clear a filter." : "Try a shorter phrase or a different keyword."} />
+              <SearchMessage title={q ? "No matches" : "No files in this view"} description={filterCount ? "Try a different search or clear a filter." : "Try a shorter phrase or a different keyword."} />
             ) : (
               <ul className="divide-y divide-line">
                 {results.map((file) => (

@@ -18,6 +18,8 @@ import {
 import { formatBytes, kindForName, type FileItem } from "./data";
 import { useDashboardOptional } from "./DashboardChrome";
 import { FilePreview, PreviewLoading, PreviewMessage } from "./FilePreview";
+import { PdfPagePreparation } from "./PdfPagePreparation";
+import { ScreenshotTextActions } from "./ScreenshotTextActions";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -376,6 +378,8 @@ export function FileDetailModal({
                     }}
                   />
                 )}
+                {detail?.mime === "application/pdf" && <PdfPagePreparation key={detail.id} fileId={detail.id} />}
+                {detail?.mime.startsWith("image/") && <div className="px-4 pb-2"><ScreenshotTextActions key={detail.id} fileId={detail.id} /></div>}
                 {detail && <FilePreview key={detail.id} file={detail} />}
               </div>
 

@@ -22,6 +22,7 @@ import { formatBytes, kindForName, type FileItem } from "./data";
 import { triggerChatListRefresh } from "./chat-history-bus";
 import { useAskMobile } from "./AskShell";
 import { FileChatEmpty, FileChatNotice, FileChatSource, type FileChatScope } from "./FileChatSource";
+import { PdfSourcePanel } from "./PdfSourcePanel";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -76,6 +77,8 @@ export function ChatThread({
   const scopeStatus = scope?.status;
   const fileBlocked = scoped && scopeStatus !== "ready";
   const [passage, setPassage] = useState<SourceRef | null>(null);
+  const [pdfSource, setPdfSource] = useState<(SourceRef & { pageNumber: number }) | null>(null);
+  const citationTrigger = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -125,6 +128,17 @@ export function ChatThread({
       opened: "",
     });
   }, []);
+
+  function openPdfSource(source: SourceRef & { pageNumber: number }) {
+    citationTrigger.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+    dialogRef.current?.close();
+    setPdfSource(source);
+  }
+
+  function closePdfSource() {
+    setPdfSource(null);
+    requestAnimationFrame(() => citationTrigger.current?.focus({ preventScroll: true }));
+  }
 
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [draft, setDraft] = useState("");
@@ -616,6 +630,7 @@ export function ChatThread({
                   streaming={false}
                   onOpenSource={openSource}
                   onShowPassage={scoped ? showFileSource : undefined}
+                  onShowPdfSource={openPdfSource}
                 />
               ))}
             </div>
@@ -681,6 +696,7 @@ export function ChatThread({
                   streaming
                   onOpenSource={openSource}
                   onShowPassage={scoped ? showFileSource : undefined}
+                  onShowPdfSource={openPdfSource}
                 />
               )}
             </motion.div>
@@ -758,7 +774,7 @@ export function ChatThread({
       </form>
     </div>
 
-      {scope && (
+      {scope && !pdfSource && (
         <FileChatSource
           scope={scope}
           passage={passage}
@@ -775,6 +791,10 @@ export function ChatThread({
           }}
         />
       )}
+      {pdfSource && <PdfSourcePanel source={pdfSource} onClose={closePdfSource} onOpen={() => {
+        setPdfSource(null);
+        openSource(pdfSource);
+      }} />}
 
       {/* Source viewer — clicking a cited source opens the real file */}
       <FileDetailModal
@@ -848,12 +868,14 @@ function MessagePair({
   streaming,
   onOpenSource,
   onShowPassage,
+  onShowPdfSource,
 }: {
   user: ChatMessage | null;
   assistant: ChatMessage | null;
   streaming: boolean;
   onOpenSource?: (s: SourceRef) => void;
   onShowPassage?: (s: SourceRef) => void;
+  onShowPdfSource: (source: SourceRef & { pageNumber: number }) => void;
 }) {
   const sourceRefs = useRef<Map<number, HTMLLIElement>>(new Map());
   const jumpToSource = useCallback((id: number) => {
@@ -887,9 +909,10 @@ function MessagePair({
               text={assistant.content}
               sources={assistant.sources ?? []}
               onJumpToSource={(id) => {
-                if (!onShowPassage) return jumpToSource(id);
                 const source = assistant.sources?.find((item) => item.id === id);
-                if (source) onShowPassage(source);
+                if (source?.pageNumber) onShowPdfSource({ ...source, pageNumber: source.pageNumber });
+                else if (source && onShowPassage) onShowPassage(source);
+                else jumpToSource(id);
               }}
               streaming={streaming}
             />
@@ -905,6 +928,7 @@ function MessagePair({
                 {assistant.sources.map((s) => {
                   const meta = [
                     kindForName(s.name),
+                    s.pageNumber ? "Page " + s.pageNumber : null,
                     typeof s.size === "number" ? formatBytes(s.size) : null,
                   ]
                     .filter(Boolean)
@@ -920,7 +944,7 @@ function MessagePair({
                     >
                       <button
                         type="button"
-                        onClick={() => onOpenSource?.(s)}
+                        onClick={() => s.pageNumber ? onShowPdfSource({ ...s, pageNumber: s.pageNumber }) : onOpenSource?.(s)}
                         title={`Open ${s.name}`}
                         className={cn(
                           "group flex h-full w-full flex-col gap-2.5 rounded-xl p-3.5 text-left outline-none",
