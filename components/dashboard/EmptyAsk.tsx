@@ -93,7 +93,7 @@ export function EmptyAsk({
     <div className="flex h-dvh min-w-0 flex-col">
       <header className="atlas-topbar"><AtlasNavigation /><AtlasLabel /></header>
       <div className="atlas-scroll min-h-0 flex-1 overflow-y-auto">
-        <AtlasStart suggestions={suggestions} busy={busy} onPick={(question) => void startChat(question)}>
+        <AtlasStart welcome suggestions={suggestions} busy={busy} onPick={(question) => void startChat(question)}>
           <AtlasComposer inputRef={inputRef} draft={draft} onChange={setDraft} onKeyDown={onKey}
             onSubmit={onSubmit} busy={busy} />
           {failed && <p role="alert" className="mt-2 text-sm text-muted">Couldn’t start a chat. Try sending again.</p>}

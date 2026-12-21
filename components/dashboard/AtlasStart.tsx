@@ -26,7 +26,8 @@ export function AtlasLabel() {
   </span>;
 }
 
-export function AtlasStart({ suggestions, onPick, busy, children, fileName }: {
+export function AtlasStart({ suggestions, onPick, busy, children, fileName, welcome = false }: {
+  welcome?: boolean;
   suggestions?: AtlasSuggestion[];
   onPick: (question: string) => void;
   busy?: boolean;
@@ -35,13 +36,14 @@ export function AtlasStart({ suggestions, onPick, busy, children, fileName }: {
 }) {
   return (
     <section className="atlas-start mx-auto w-full" aria-labelledby="atlas-start-title">
-      <div className="atlas-banner workspace-panel">
-        <Observatory />
+      <header className={welcome ? "atlas-banner workspace-panel" : undefined}>
+        {welcome && <Observatory />}
         <div className="relative">
           <h1 id="atlas-start-title" className="workspace-title">{fileName ? "Ask about this file" : "Ask Atlas"}</h1>
-          <p className="mt-2 text-sm">{fileName ? "Answers use only the selected file." : "Ask a question and follow the citations back to your files."}</p>
+          {welcome && <p className="mt-2 text-sm">Ask a question and follow the citations back to your files.</p>}
+          {fileName && <p className="mt-1 text-sm text-muted">Answers use only the selected file.</p>}
         </div>
-      </div>
+      </header>
       {children}
       {fileName ? (
         <button type="button" onClick={() => onPick("Summarize this file")}

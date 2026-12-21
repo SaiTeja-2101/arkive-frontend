@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Folder, History, Inbox, Pencil, Quote, RotateCcw, X } from "lucide-react";
 import { apiFetch, type BackendCollection, type BackendFile } from "@/lib/api";
+import { LibraryArt } from "./LibraryArt";
 import { FileGlyph } from "./FileGlyph";
 import { LibraryHeading } from "./LibraryHeading";
 import { cn } from "@/lib/utils";
@@ -195,8 +196,8 @@ export function UploadReview() {
   ];
 
   return (
-    <section className="mx-auto max-w-[1440px] space-y-5 pb-10">
-      <LibraryHeading title="Review uploads" description="Check names and destinations before approving." right={
+    <section className={cn("upload-review mx-auto max-w-[1440px] space-y-5 pb-10", mobileOpen && selected && "max-lg:pb-28")}>
+      <LibraryHeading title="Review uploads" right={
         <nav aria-label="Upload review views" className="flex flex-wrap gap-1 rounded-lg border border-line bg-surface p-1">
           {([["queue", "To review", Inbox], ["history", "History", History]] as const).map(([key, title, Icon]) => (
             <button key={key} type="button" aria-pressed={tab === key} disabled={busy} onClick={() => changeTab(key)}
@@ -226,10 +227,13 @@ export function UploadReview() {
         </div>
       )}
 
-      {items === null ? !loadFailed && <p role="status" className="p-8 text-center text-sm text-muted">Loading uploads…</p>
+      {items === null ? !loadFailed && <p role="status" className="workspace-panel flex flex-col gap-5 p-5">
+            <span className="sr-only">Loading uploads…</span>
+            {[1, 2, 3].map(n => <span key={n} aria-hidden className="h-6 w-2/3 rounded bg-card motion-safe:animate-pulse" />)}
+          </p>
         : rows.length === 0 ? (
           <div className="grid min-h-64 justify-items-center gap-3 workspace-panel px-6 py-12 text-center [align-content:center]">
-            {tab === "queue" ? <Inbox size={27} className="text-accent" /> : <History size={27} className="text-accent" />}
+            <LibraryArt kind={tab === "queue" ? "review" : "history"} />
             <h2 className="workspace-section-title">{tab === "queue" ? "You’re caught up" : "No reviewed uploads yet"}</h2>
             <p className="text-sm text-fg">{tab === "queue" ? "New PDFs, Word documents, and supported screenshots will appear here." : "Approvals and skipped suggestions will appear here."}</p>
             {tab === "queue" && <button type="button" className={cn(button, "mt-2")} onClick={openUpload}>Upload files</button>}
@@ -237,13 +241,16 @@ export function UploadReview() {
         ) : (
           <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(14rem,34fr)_minmax(0,66fr)]">
             <section aria-label={tab === "queue" ? "Upload queue" : "Reviewed uploads"} className={cn("workspace-panel", mobileOpen && "hidden lg:block")}>
-              <h2 className="border-b border-line px-4 py-3.5 text-sm font-medium text-heading">{tab === "queue" ? "Upload queue" : "Recent decisions"}</h2>
+              <h2 className="flex items-center justify-between gap-2 border-b border-line px-4 py-3.5 text-sm font-semibold text-heading">
+                {tab === "queue" ? "Upload queue" : "Recent decisions"}
+                <span className="workspace-meta font-normal tabular-nums">{rows.length} {rows.length === 1 ? "file" : "files"}</span>
+              </h2>
               <ul className="max-h-[70dvh] divide-y divide-line overflow-auto">
                 {rows.map((item) => {
                   return (
                     <li key={item.id}>
                       <button type="button" disabled={busy} aria-current={selected?.id === item.id ? "true" : undefined} onClick={() => selectItem(item.id)}
-                        className={cn("workspace-result-row flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-card",
+                        className={cn("review-row workspace-result-row flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-card",
                           selected?.id === item.id && "lg:bg-card")}>
                         <FileGlyph name={item.name} mime={item.mime} size={29} />
                         <span className="min-w-0 flex-1">
@@ -265,7 +272,7 @@ export function UploadReview() {
                     <ArrowLeft size={15} aria-hidden="true" /> {tab === "queue" ? "Back to queue" : "Back to History"}
                   </button>
                   <h2 ref={detailHeading} tabIndex={-1} className="workspace-section-title wrap-anywhere">{selected.name}</h2>
-                  <p className="mt-1 text-xs font-medium text-muted">{labelFor(selected)}</p>
+                  <p className="workspace-meta mt-1">File {rows.findIndex(row => row.id === selected.id) + 1} of {rows.length} · {labelFor(selected)}</p>
                 </div>
                 <form onSubmit={(event) => { event.preventDefault(); if (canApprove) void decide(selected.id, "approve"); }}>
                   <div className="space-y-4 px-4 py-4 sm:px-6">
@@ -303,14 +310,14 @@ export function UploadReview() {
                       </>}
                     </dl>
                     {selected.evidence && (
-                      <blockquote className="flex gap-2.5 rounded-lg border border-line bg-bg px-3 py-3">
+                      <blockquote className="flex gap-2.5 rounded-r-md border-l-[3px] border-accent-border bg-bg px-3 py-3">
                         <Quote size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
                         <div><p className="text-xs font-medium text-muted">{selected.mime.startsWith("image/") ? "Text read from the screenshot" : "Excerpt from the file"}</p>
                           <p className="mt-1 wrap-anywhere text-sm leading-relaxed text-heading">{selected.evidence}</p></div>
                       </blockquote>
                     )}
                   </div>
-                  <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap justify-end gap-2 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:px-6 lg:static lg:shadow-none">
+                  <div className="review-controls fixed inset-x-0 bottom-0 z-20 flex flex-wrap justify-end gap-2 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:px-6 lg:sticky lg:shadow-none">
                     {tab === "queue" ? (
                       <>
                         {editing ? <button type="button" className={cn(button, "mr-auto")} disabled={busy} onClick={() => setDraft(undefined)}>Cancel</button>

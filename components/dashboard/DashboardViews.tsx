@@ -1,5 +1,8 @@
 "use client";
 
+import { ChevronRight, Clock3, FolderPlus } from "lucide-react";
+import { LibraryArt } from "./LibraryArt";
+import { SharedFiles } from "./SharedFiles";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
@@ -27,6 +30,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import {
   backendToFileItem,
   formatBytes,
+  recencyTs,
   type FileItem,
 } from "./data";
 
@@ -45,17 +49,7 @@ function EmptyState({
 }) {
   return (
     <div className="workspace-panel mt-6 grid justify-items-center gap-2.5 px-5 py-12 text-center">
-      <span
-        aria-hidden
-        className="grid size-10 place-items-center rounded-lg border border-line bg-card text-muted"
-      >
-        {glyph ?? (
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-            <path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z" />
-          </svg>
-        )}
-      </span>
+      {glyph ?? <LibraryArt kind="folder" />}
       <p className="workspace-section-title text-heading">
         {title}
       </p>
@@ -102,6 +96,43 @@ const listItem: Variants = {
 /* -------------------------------------------------------------------------- */
 /* Recent — every file by last-opened                                          */
 /* -------------------------------------------------------------------------- */
+function useLibraryClock() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = window.setInterval(update, 60_000);
+    window.addEventListener("focus", update);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", update); };
+  }, []);
+  return now;
+}
+
+function groupActivity(files: FileItem[], now: number) {
+  // Local midnight boundaries keep a 23- or 25-hour day in the right group.
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const startOfWeek = new Date(today);
+  startOfWeek.setDate(today.getDate() - 8);
+  const groups = [
+    { title: "Today", start: +today, items: [] as FileItem[] },
+    { title: "Yesterday", start: +yesterday, items: [] as FileItem[] },
+    { title: "Previous 7 days", start: +startOfWeek, items: [] as FileItem[] },
+    { title: "Earlier", start: -Infinity, items: [] as FileItem[] },
+  ];
+  for (const file of files) {
+    const timestamp = recencyTs(file);
+    const group = groups.find(bucket => timestamp >= bucket.start) ?? groups[3];
+    const date = new Date(timestamp);
+    const when = !timestamp ? "—" : timestamp >= +yesterday
+      ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+      : date.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() && { year: "numeric" }) });
+    group.items.push({ ...file, opened: (file.lastOpenedAt ? "Opened " : "Uploaded ") + when });
+  }
+  return groups.filter(group => group.items.length);
+}
+
 export function RecentView({
   onOpenFile,
   onDownloadFile,
@@ -113,11 +144,12 @@ export function RecentView({
   collections?: BackendCollectionSummary[];
   onChanged?: () => void;
 }) {
-  const reduceMotion = useReducedMotion();
+  const now = useLibraryClock();
   const { filesVersion, openUpload } = useDashboard();
   const [files, setFiles] = useState<FileItem[] | "error" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const sel = useFileSelection();
+  const activity = useMemo(() => groupActivity(Array.isArray(files) ? files : [], now), [files, now]);
 
   useEffect(() => {
     let live = true;
@@ -144,35 +176,32 @@ export function RecentView({
 
   return (
     <section>
-      <ViewHeader title="Recent" description="Files you’ve opened or uploaded, most recent first." />
+      <ViewHeader title="Recent" />
       {files === null ? (
         <LoadingRows />
       ) : files === "error" ? (
         <ListError onRetry={() => setReloadKey((value) => value + 1)} />
       ) : files.length === 0 ? (
         <EmptyState
+          glyph={<LibraryArt kind="recent" />}
           title="No recent files"
           note="Upload a file to get started."
           action={<button type="button" className="workspace-button mt-2" onClick={openUpload}>Upload files</button>}
         />
       ) : (
-        <motion.ul
-          initial={reduceMotion ? false : "hidden"}
-          animate="visible"
-          variants={listWrap}
-          className="workspace-panel mt-6 divide-y divide-line"
-        >
-          {files.map((f) => (
-            <FileRow key={f.id}
-                file={f}
-                onOpen={() => onOpenFile(f)}
-                onDownload={() => onDownloadFile(f)}
-                selected={sel.isSelected(f.id)}
-                selectionActive={sel.active}
-                onToggleSelect={() => sel.toggle(f.id)}
-              />
-          ))}
-        </motion.ul>
+        activity.map(({ title, items }) => (
+          <section key={title} aria-label={title} className="mt-6">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+              {title}<span className="workspace-meta font-normal tabular-nums">{items.length}</span>
+            </h2>
+            <ul className="workspace-panel divide-y divide-line">
+              {items.map(f => (
+                <FileRow key={f.id} file={f} onOpen={() => onOpenFile(f)} onDownload={() => onDownloadFile(f)}
+                  selected={sel.isSelected(f.id)} selectionActive={sel.active} onToggleSelect={() => sel.toggle(f.id)} />
+              ))}
+            </ul>
+          </section>
+        ))
       )}
 
       <SelectionBar
@@ -199,7 +228,6 @@ export function SharedView({
   /** Bump to refetch (e.g. after a link is created/revoked in the viewer). */
   reloadKey?: number;
 }) {
-  const reduceMotion = useReducedMotion();
   const { filesVersion } = useDashboard();
   const [files, setFiles] = useState<FileItem[] | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -220,7 +248,7 @@ export function SharedView({
 
   return (
     <section>
-      <ViewHeader title="Shared" description="Files with active share links." />
+      <ViewHeader title="Shared" description="Manage public links and check when they expire." />
       {files === null ? (
         <LoadingRows />
       ) : files === "error" ? (
@@ -230,30 +258,11 @@ export function SharedView({
           title="Nothing shared yet"
           note="Open a file and choose Share to create a link. You can manage active links here."
           action={<Link className="workspace-button mt-2" href="/dashboard/search">Find a file</Link>}
-          glyph={
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="18" cy="5" r="2.5" />
-              <circle cx="6" cy="12" r="2.5" />
-              <circle cx="18" cy="19" r="2.5" />
-              <path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6" />
-            </svg>
-          }
+          glyph={<LibraryArt kind="shared" />}
         />
       ) : (
-        <motion.ul
-          initial={reduceMotion ? false : "hidden"}
-          animate="visible"
-          variants={listWrap}
-          className="workspace-panel mt-6 divide-y divide-line"
-        >
-          {files.map((f) => (
-            <FileRow key={f.id}
-                file={f}
-                onOpen={() => onOpenFile(f)}
-                onDownload={() => onDownloadFile(f)}
-              />
-          ))}
-        </motion.ul>
+        <SharedFiles files={files} onOpenFile={onOpenFile} onDownloadFile={onDownloadFile}
+          onRefresh={() => setAttempt(value => value + 1)} />
       )}
     </section>
   );
@@ -264,34 +273,29 @@ export function SharedView({
 /* -------------------------------------------------------------------------- */
 const TRASH_RETENTION_DAYS = 30;
 
-/** Human "deletes in N days" label from a soft-delete timestamp. */
-function purgeLabel(deletedAt: string | null): { text: string; className: string } {
-  if (!deletedAt) return { text: "", className: "text-muted" };
-  const days = Math.floor((Date.now() - new Date(deletedAt).getTime()) / 86_400_000);
-  const remaining = TRASH_RETENTION_DAYS - days;
-  if (remaining <= 0) return { text: "deletes soon", className: "text-accent" };
-  if (remaining === 1) return { text: "deletes tomorrow", className: "text-accent" };
-  return {
-    text: `deletes in ${remaining} days`,
-    className: remaining <= 5 ? "text-accent" : "text-muted",
-  };
+function retention(deletedAt: string | null, now: number) {
+  if (!deletedAt || !Number.isFinite(Date.parse(deletedAt))) return null;
+  const ms = Date.parse(deletedAt) + TRASH_RETENTION_DAYS * 86_400_000 - now;
+  const days = Math.min(TRASH_RETENTION_DAYS, Math.ceil(ms / 86_400_000));
+  return { urgent: days <= 5, text: days <= 0 ? "Pending deletion" : days === 1 ? "Under 24 hours left" : days + " days left" };
 }
 
 export function TrashView({ onChanged }: { onChanged?: () => void }) {
+  const now = useLibraryClock();
   const [files, setFiles] = useState<BackendFile[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmPurge, setConfirmPurge] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    listFiles({ deleted: true })
-      .then(setFiles)
-      .catch(() => setFiles([]));
-  }, []);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    let live = true;
+    listFiles({ deleted: true })
+      .then(rows => { if (live) setFiles(rows); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [retry]);
 
   const handleRestore = async (id: string) => {
     setBusyId(id);
@@ -328,7 +332,10 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <section>
-      <ViewHeader title="Trash" description="Restore files within 30 days of deleting them." />
+      <ViewHeader title="Trash" />
+      <p className="mt-2 flex items-start gap-2 text-[13px] text-muted">
+        <Clock3 size={15} className="mt-0.5 shrink-0" /> Files are permanently deleted after {TRASH_RETENTION_DAYS} days.
+      </p>
 
       {error && (
         <p className="mt-4 rounded-lg border border-line bg-card px-3 py-2 font-mono text-[12.5px] text-fg">
@@ -336,18 +343,15 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
         </p>
       )}
 
-      {files === null ? (
+      {failed ? (
+        <ListError onRetry={() => { setFailed(false); setRetry(n => n + 1); }} />
+      ) : files === null ? (
         <LoadingRows />
       ) : files.length === 0 ? (
         <EmptyState
           title="Trash is empty"
           note="Files you delete land here. You can restore them or remove them for good."
-          glyph={
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" />
-              <path d="M6.5 6.5 7.4 19a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.5" />
-            </svg>
-          }
+          glyph={<LibraryArt kind="trash" />}
         />
       ) : (
         <ul className="workspace-panel mt-6 divide-y divide-line">
@@ -355,10 +359,11 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
             const item = backendToFileItem(f);
             const isConfirming = confirmPurge === f.id;
             const busy = busyId === f.id;
+            const remaining = retention(f.deletedAt, now);
             return (
               <li
                 key={f.id}
-                className="flex items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4"
+                className="trash-row flex flex-wrap items-center gap-3 px-4 py-3 sm:gap-4"
               >
                 <FileGlyph name={item.name} mime={item.mime} size={28} />
                 <div className="min-w-0 flex-1">
@@ -367,17 +372,15 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                   </p>
                   <p className="workspace-meta mt-0.5">
                     {formatBytes(f.size)}
-                    <span aria-hidden className="mx-1.5 text-muted/50">·</span>
-                    <span className={purgeLabel(f.deletedAt).className}>
-                      {purgeLabel(f.deletedAt).text}
-                    </span>
+                    {f.deletedAt && " · Deleted " + new Date(f.deletedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="trash-actions flex items-center gap-2">
+                  {remaining && <span className={cn("workspace-meta mr-2 flex-1 tabular-nums", remaining.urgent && "retention-urgent")}>{remaining.text}</span>}
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busyId !== null}
                     onClick={() => handleRestore(f.id)}
                     className="workspace-button"
                   >
@@ -389,8 +392,8 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
-                    aria-label="Delete forever"
+                    disabled={busyId !== null}
+                    aria-label={"Delete " + f.name + " forever"}
                     onClick={() => setConfirmPurge(f.id)}
                     className="workspace-button workspace-icon workspace-danger"
                   >
@@ -511,6 +514,28 @@ export function CollectionsGridView({
   onOpen: (collectionId: string) => void;
   onNewCollection?: () => void;
 }) {
+  const { filesVersion, collectionsVersion } = useDashboard();
+  const [previews, setPreviews] = useState<Map<string, FileItem[]>>();
+  const hasContents = collections.some(c => c.fileCount > 0);
+  useEffect(() => {
+    if (!hasContents) return;
+    let live = true;
+    // One bounded request for all folders. Only show confirmed direct memberships.
+    listFiles({ sort: "recent" }).then(rows => {
+      if (!live) return;
+      const next = new Map<string, FileItem[]>();
+      for (const row of rows) {
+        for (const membership of row.collections ?? []) {
+          const items = next.get(membership.id) ?? [];
+          if (items.length < 3) items.push(backendToFileItem(row));
+          next.set(membership.id, items);
+        }
+      }
+      setPreviews(next);
+    }).catch(() => { if (live) setPreviews(new Map()); });
+    return () => { live = false; };
+  }, [filesVersion, collectionsVersion, hasContents]);
+
   // Manual roots (the user's own folders, shown whether empty or not) +
   // ALL eight AI auto-categories. Empty/never-used categories render as
   // non-clickable "no files yet" placeholders, mirroring the Home grid, so the
@@ -558,7 +583,6 @@ export function CollectionsGridView({
     <section>
       <ViewHeader
         title="Collections"
-        description="Your folders and automatically grouped files."
         right={
           onNewCollection && (
             <button
@@ -575,16 +599,28 @@ export function CollectionsGridView({
         }
       />
       {(["manual", "auto"] as const).map((kind) => {
-        const group = shown.filter((collection) => collection.kind === kind);
+        const group = shown.filter(c => c.kind === kind && !c.id.startsWith("placeholder-"));
+        const unused = kind === "auto" ? shown.filter(c => c.id.startsWith("placeholder-")) : [];
         const label = kind === "manual" ? "Your folders" : "Automatic collections";
         return (
-          <section key={kind} aria-label={label} className="mt-8">
+          <section key={kind} aria-label={label} className="mt-6">
             <h2 className="workspace-section-title mb-3">{label}</h2>
-            {group.length ? (
+            {group.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {group.map((collection) => <CollectionGridCard key={collection.id} collection={collection} onOpen={() => onOpen(collection.id)} />)}
+                {group.map(collection => <CollectionGridCard key={collection.id} collection={collection}
+                  previews={previews?.get(collection.id)} onOpen={() => onOpen(collection.id)} />)}
               </div>
-            ) : <p className="workspace-panel px-4 py-5 text-muted">Create a folder to organize files yourself.</p>}
+            ) : kind === "manual" && onNewCollection ? (
+              <button type="button" onClick={onNewCollection} className="workspace-panel folder-invite">
+                <FolderPlus size={22} className="workspace-link" aria-hidden /> Create your first folder
+              </button>
+            ) : <p className="text-sm text-muted">Arkive groups related uploads here as you add files.</p>}
+            {unused.length > 0 && (
+              <details className="mt-3 text-[13px] text-muted">
+                <summary className="w-fit cursor-pointer rounded-md py-3 hover:text-heading">Categories with no files ({unused.length})</summary>
+                <p className="leading-6">{unused.map(c => c.name).join(" · ")}</p>
+              </details>
+            )}
           </section>
         );
       })}
@@ -592,24 +628,35 @@ export function CollectionsGridView({
   );
 }
 
-function CollectionGridCard({
-  collection: c,
-  onOpen,
-}: {
+function CollectionGridCard({ collection: c, previews, onOpen }: {
   collection: BackendCollectionSummary;
+  previews?: FileItem[];
   onOpen: () => void;
 }) {
-  const available = !c.id.startsWith("placeholder-");
-  const count = c.fileCount + (c.subfolderCount ?? 0);
+  const folders = c.subfolderCount ?? 0;
+  const count = c.fileCount + (c.fileCount === 1 ? " file" : " files");
   return (
-    <button type="button" disabled={!available} onClick={onOpen}
-      className="workspace-panel flex min-h-[74px] w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 enabled:hover:bg-card">
-      <FolderMark disabled={!available} size={34} />
-      <span className="min-w-0 flex-1">
-        <span title={c.name} className="block truncate text-sm font-semibold">{c.name}</span>
-        <span className="workspace-meta mt-0.5 block">{count} {count === 1 ? "item" : "items"}</span>
+    <button type="button" className="folder-card workspace-panel" onClick={onOpen}>
+      <span className="flex min-w-0 items-center gap-3">
+        <FolderMark size={36} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold" title={c.name}>{c.name}</span>
+          <span className="workspace-meta mt-0.5 block truncate">{count}{folders > 0 && " · " + folders + (folders === 1 ? " folder" : " folders")}</span>
+        </span>
+        <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />
       </span>
-      {available && <span aria-hidden="true" className="text-muted">›</span>}
+      <span className="folder-sample workspace-meta">
+        {c.fileCount && previews?.length ? (
+          <>
+            <span className="flex shrink-0 items-center gap-0.5">
+              {previews.slice(0, c.fileCount).map(file => (
+                <FileGlyph key={file.id} name={file.name} mime={file.mime} thumbUrl={file.thumbUrl} size={21} />
+              ))}
+            </span>
+            <span className="truncate" title={previews[0].name}>{previews[0].name}</span>
+          </>
+        ) : c.fileCount ? "View files" : folders ? "Browse subfolders" : "Empty folder"}
+      </span>
     </button>
   );
 }

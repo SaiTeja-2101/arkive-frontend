@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, CalendarDays, File, FileSearch, Folder, Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { quickFilters } from "./SearchHero";
-import { Headland } from "./Headland";
 import { FileGlyph } from "./FileGlyph";
 import { SEARCH_QUERY_LIMIT, SEARCH_RESULT_LIMIT, SEARCH_TYPES, UPLOAD_WINDOWS, hasSearch, parseSearchId, parseSearchType, parseUploadWindow, searchHref, searchParams, type BackendSearchResult, type SearchFilters } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -241,8 +240,8 @@ export function SearchWorkspace() {
                   onClick={() => setAttempt((value) => value + 1)}>Retry search</button>
               </SearchMessage>
             ) : !searching ? (
-              <div className="search-start home-search relative isolate flex h-full min-h-[280px] flex-col items-center justify-center gap-3 overflow-hidden px-4 text-center">
-                <Headland />
+              <div className="search-start flex min-h-[240px] flex-col items-center justify-center gap-3 overflow-hidden px-4 text-center">
+                <FileSearch size={23} className="text-muted" aria-hidden="true" />
                 <h3 className="workspace-section-title">Find a file</h3>
                 <p className="text-sm text-muted">Search for a name or phrase, or start with a filter.</p>
                 <nav aria-label="Quick filters" className="flex flex-wrap justify-center gap-2">

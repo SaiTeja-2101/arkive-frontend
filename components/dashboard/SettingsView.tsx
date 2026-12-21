@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { CircleUserRound, Palette, HardDrive, CreditCard, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
 import { useTheme } from "next-themes";
@@ -45,8 +46,29 @@ function Card({
 /* -------------------------------------------------------------------------- */
 /* Settings                                                                    */
 /* -------------------------------------------------------------------------- */
+const sections = [
+  ["Profile", CircleUserRound], ["Appearance", Palette], ["Storage", HardDrive],
+  ["Plan", CreditCard], ["Account", Settings2],
+] as const;
+
 export function SettingsView() {
   const d = useDashboard();
+  const [current, setCurrent] = useState("profile");
+  useEffect(() => {
+    const targets = sections.map(([label]) => document.getElementById(label.toLowerCase()));
+    function update() {
+      const visible = targets.filter(section => section && section.getBoundingClientRect().top <= 112);
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      setCurrent(atEnd ? "account" : visible.at(-1)?.id ?? "profile");
+    }
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   useEffect(() => {
     void d.refetchStorage();
@@ -55,12 +77,13 @@ export function SettingsView() {
 
   return (
     <section className="w-full">
-      <div className="mb-6"><LibraryHeading title="Settings" description="Manage your profile, appearance, storage, and account." /></div>
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[152px_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="workspace-panel flex min-w-0 flex-wrap gap-1 p-1.5 lg:sticky lg:top-20 lg:self-start lg:flex-col">
-          {["Profile", "Appearance", "Storage", "Plan", "Account"].map((label) => (
+      <div className="mb-6"><LibraryHeading title="Settings" /></div>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[180px_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="settings-nav workspace-panel flex min-w-0 flex-wrap gap-1 p-1.5 lg:sticky lg:top-20 lg:self-start lg:flex-col">
+          {sections.map(([label, Icon]) => (
             <a key={label} href={"#" + label.toLowerCase()}
-              className="workspace-button workspace-quiet justify-start">{label}</a>
+              aria-current={current === label.toLowerCase() ? "location" : undefined}
+              className="workspace-button workspace-quiet"><Icon size={15} aria-hidden />{label}</a>
           ))}
         </nav>
         <div className="flex min-w-0 flex-col gap-4">
@@ -101,7 +124,7 @@ function ProfileCard() {
           <p className="truncate font-heading text-[16px] font-semibold tracking-[-0.01em] text-heading">
             {user.name}
           </p>
-          <p className="truncate workspace-meta">{user.email}</p>
+          <p className="workspace-meta wrap-anywhere">{user.email}</p>
         </div>
       </div>
     </Card>
@@ -159,7 +182,7 @@ function AppearanceCard() {
   return (
     <Card
       eyebrow="Appearance"
-      title="Theme"
+      title="Appearance"
       description={
         mounted
           ? `Currently ${resolvedTheme === "dark" ? "dark" : "light"}.`
@@ -212,7 +235,7 @@ function StorageCard() {
   return (
     <Card
       eyebrow="Storage"
-      title="Usage"
+      title="Storage usage"
       description={
         storage
           ? `${formatBytes(storage.usedBytes)} of ${formatBytes(storage.quotaBytes)} used · ${storage.fileCount} file${storage.fileCount === 1 ? "" : "s"}`
@@ -231,8 +254,8 @@ function StorageCard() {
             />
           ))}
       </div>
-      <p className="mt-2 font-mono text-[12px] text-fg">
-        <span className="font-medium text-heading">{(100 - pct).toFixed(0)}% free</span>
+      <p className="workspace-meta mt-2">
+        <span className="font-medium text-heading">{storage ? (100 - pct).toFixed(1) + "% free" : "Checking usage"}</span>
         <span className="text-muted">
           {" · "}
           {storage ? formatBytes(storage.quotaBytes - storage.usedBytes) : "—"} available
@@ -262,7 +285,7 @@ function StorageCard() {
 
 /* -------------------------------- Plan ------------------------------------ */
 function PlanCard() {
-  const [showSoon, setShowSoon] = useState(false);
+  const { storage } = useDashboard();
   return (
     <Card
       eyebrow="Plan"
@@ -280,7 +303,7 @@ function PlanCard() {
             $0<span className="text-[13px] font-normal text-muted"> /mo</span>
           </p>
           <ul className="mt-3 flex flex-col gap-1.5 font-body text-[13px] text-fg">
-            <PlanFeature>5 GB storage</PlanFeature>
+            <PlanFeature>{storage ? formatBytes(storage.quotaBytes) : 'Included'} storage</PlanFeature>
             <PlanFeature>Semantic search & Atlas chat</PlanFeature>
             <PlanFeature>Auto-grouping & folders</PlanFeature>
           </ul>
@@ -297,18 +320,7 @@ function PlanCard() {
             <PlanFeature>Faster transcription & priority indexing</PlanFeature>
             <PlanFeature>Folder sharing & version history</PlanFeature>
           </ul>
-          <button
-            type="button"
-            onClick={() => setShowSoon(true)}
-            className="workspace-button mt-4 w-full"
-          >
-            Upgrade to Pro
-          </button>
-          {showSoon && (
-            <p className="mt-2 text-center font-body text-[12.5px] text-muted">
-              Upgrades aren’t available yet.
-            </p>
-          )}
+          <p className="workspace-meta mt-4">Upgrades aren’t available yet.</p>
         </div>
       </div>
     </Card>
@@ -361,7 +373,7 @@ function AccountCard() {
 
   return (
     <>
-      <Card eyebrow="Account" title="Session & data">
+      <Card eyebrow="Account" title="Account">
         <div className="flex flex-col divide-y divide-line/70">
           {/* Sign out */}
           <Row
@@ -417,7 +429,7 @@ function AccountCard() {
 
       {/* Danger zone */}
       <section id="delete-account" className="workspace-panel scroll-mt-20 p-4 sm:p-6">
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
+        <p className="text-sm font-semibold text-[var(--workspace-danger)]">
           Danger zone
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
@@ -542,7 +554,7 @@ function DeleteAccountDialog({
               className="w-[92%] max-w-[440px] overflow-hidden rounded-lg border border-line bg-surface shadow-[0_28px_60px_-22px_rgba(0,0,0,0.6)]"
             >
               <div className="px-6 pt-6">
-                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
+                <p className="text-sm font-semibold text-[var(--workspace-danger)]">
                   Delete account
                 </p>
                 <h2 className="mt-2 font-heading text-[20px] font-semibold tracking-[-0.018em] text-heading">
