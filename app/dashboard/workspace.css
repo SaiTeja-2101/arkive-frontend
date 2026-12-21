@@ -254,8 +254,8 @@
 }
 .home-layout-switch .workspace-button { border-radius: 7px; border: 0; }
 .home-layout-switch .workspace-button[aria-pressed=true] { background: var(--bg-card); color: var(--heading); }
-.home-folder svg:first-child { color: #6597e7; }
-.dark .home-folder svg:first-child { color: #82aafa; }
+.folder-mark { color: #6597e7; }
+.dark .folder-mark { color: #82aafa; }
 .home-folder:hover, .home-file-row:hover { background: color-mix(in srgb, var(--bg-card) 65%, transparent); }
 .home-file-list { container-type: inline-size; }
 .home-file-header, .home-file-open {
@@ -445,4 +445,84 @@
   .atlas-banner.workspace-panel { min-height: 0; padding: 12px 16px; }
   .atlas-banner p, .atlas-sky { display: none; }
   .atlas-composer textarea { max-height: 25dvh; overflow-y: auto !important; }
+}
+
+/* Library headers keep the collection controls clear of the shoreline. */
+.library-heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container: library / inline-size;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  padding: 20px 24px;
+  min-height: 106px;
+}
+.library-intro { min-width: 0; max-width: calc(100% - 238px); }
+.library-intro p { color: var(--fg); }
+.library-actions { min-width: 0; margin-right: 235px; }
+.library-coast {
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  right: 0;
+  height: 104px;
+  width: auto;
+  color: var(--sky-ink);
+  mask-image: linear-gradient(to right, transparent 14%, #000 48%);
+}
+.folder-mark[data-placeholder] { color: var(--line-strong); --accent: var(--line); opacity: .58; }
+@container library (max-width: 890px) {
+  .library-actions { margin-right: 0; }
+  .library-intro:has(+ .library-actions) { width: 100%; }
+  .library-coast { height: 88px; }
+}
+@container library (max-width: 600px) {
+  .library-intro { max-width: 100%; padding-bottom: 46px; }
+  .library-coast { height: 60px; }
+  .library-intro:has(+ .library-actions) { padding-bottom: 0; }
+  .library-intro:has(+ .library-actions) .library-coast { display: none; }
+}
+@media (max-width: 767px) {
+  .library-heading { padding: 16px; }
+}
+.search-start.home-search { padding-block: 40px 155px; background: var(--bg-surface); --sky-paper: var(--bg-surface); }
+.search-start .home-headland { height: min(125px, 28cqw); right: 0; mask-image: linear-gradient(to right, transparent, #000 44%); }
+@container (max-width: 600px) {
+  .search-start nav { gap: 6px; }
+  .search-start .workspace-button { padding-inline: 8px; }
+}
+@media (max-width: 767px) { .search-start.home-search { padding-bottom: 110px; } }
+
+/* Miniatures preview both themes without changing the current one. */
+.settings-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 480px); }
+.settings-choice {
+  display: grid; justify-items: center; gap: 8px; border-radius: 8px; padding: 6px;
+  color: var(--fg); font-weight: 500; font-size: 13px; background: var(--bg-surface); border: 1px solid var(--line);
+}
+.settings-choice:hover { border-color: var(--line-strong); }
+.settings-choice[aria-pressed=true] { color: var(--workspace-focus); border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.theme-sample {
+  display: grid; width: 100%; height: 62px; border-radius: 4px; overflow: hidden;
+  border: 1px solid var(--line);
+}
+.theme-sample span {
+  grid-area: 1 / 1;
+  --bar: #dedee2; --surface: #fff; --panel: #f7f7f8;
+  background:
+    linear-gradient(#2860dc 0 0) 92% 16% / 19% 12%,
+    linear-gradient(var(--bar) 0 0) 43% 16% / 25% 12%,
+    repeating-linear-gradient(to bottom, var(--surface) 0 8px, var(--bar) 8px 9px) 87% 85% / 64% 60%,
+    linear-gradient(to right, var(--surface) 23%, var(--bar) 23% calc(23% + 1px), var(--panel) 0);
+  background-repeat: no-repeat;
+}
+.theme-sample span:last-child { --bar: #303034; --surface: #151517; --panel: #0c0c0d; }
+.theme-sample[data-theme-preview=light] span:last-child { display: none; }
+.theme-sample[data-theme-preview=system] span:last-child { clip-path: polygon(65% 0, 100% 0, 100% 100%, 35% 100%); }
+@media (max-width: 480px) {
+  .settings-choice svg { display: none; }
+  .settings-choice { font-size: 12px; padding: 4px; }
+  .theme-sample { height: 44px; }
 }

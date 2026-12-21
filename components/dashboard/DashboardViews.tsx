@@ -16,7 +16,9 @@ import {
   type BackendFolder,
   type BreadcrumbEntry,
 } from "@/lib/api";
-import { FileRow, FileCard, FileTile, ALL_AUTO_SLUGS } from "./FileBrowser";
+import { FileRow, FileCard, ALL_AUTO_SLUGS } from "./FileBrowser";
+import { FileGlyph } from "./FileGlyph";
+import { FolderMark, LibraryHeading as ViewHeader } from "./LibraryHeading";
 import { Spinner } from "./Spinner";
 import { useFileSelection, SelectionBar } from "./FileSelection";
 import { useDashboard } from "./DashboardChrome";
@@ -27,31 +29,7 @@ import {
   type FileItem,
 } from "./data";
 
-/* Folder glyph used by collection/folder cards. */
-function FolderGlyph({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.8 2H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
-    </svg>
-  );
-}
-
 const EASE = [0.25, 0.1, 0.25, 1] as const;
-
-/* -------------------------------------------------------------------------- */
-/* Shared chrome                                                               */
-/* -------------------------------------------------------------------------- */
-function ViewHeader({ title, description, right }: { title: string; description?: string; right?: React.ReactNode }) {
-  return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="workspace-title wrap-anywhere">{title}</h1>
-        {description && <p className="mt-1 text-muted">{description}</p>}
-      </div>
-      {right}
-    </header>
-  );
-}
 
 function EmptyState({
   title,
@@ -245,7 +223,7 @@ export function SharedView({
       ) : files.length === 0 ? (
         <EmptyState
           title="Nothing shared yet"
-          note="Open any file and hit Share to create a public link. Files you share show up here."
+          note="Open a file and choose Share to create a link. You can manage active links here."
           glyph={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
               <circle cx="18" cy="5" r="2.5" />
@@ -376,12 +354,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                 key={f.id}
                 className="flex items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4"
               >
-                <span
-                  aria-hidden
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-line bg-card font-mono text-[11px] font-medium text-muted"
-                >
-                  {item.kind}
-                </span>
+                <FileGlyph name={item.name} mime={item.mime} size={28} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-heading">
                     {f.name}
@@ -579,7 +552,7 @@ export function CollectionsGridView({
     <section>
       <ViewHeader
         title="Collections"
-        description="Browse your folders and the collections Arkive fills automatically."
+        description="Your folders and automatically grouped files."
         right={
           onNewCollection && (
             <button
@@ -625,9 +598,7 @@ function CollectionGridCard({
   return (
     <button type="button" disabled={!available} onClick={onOpen}
       className="workspace-panel flex min-h-[74px] w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 enabled:hover:bg-card">
-      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-card text-muted">
-        <FolderGlyph className="size-[18px]" />
-      </span>
+      <FolderMark disabled={!available} size={34} />
       <span className="min-w-0 flex-1">
         <span title={c.name} className="block truncate text-sm font-semibold">{c.name}</span>
         <span className="workspace-meta mt-0.5 block">{count} {count === 1 ? "item" : "items"}</span>
@@ -848,25 +819,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
       {/* Header */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div className="flex min-w-0 items-center gap-3.5">
-          <span
-            aria-hidden
-            className={cn(
-              "grid h-12 w-12 shrink-0 place-items-center rounded-xl border",
-              isManual
-                ? "border-line bg-card text-accent"
-                : "border-accent-border bg-accent-subtle text-accent",
-            )}
-          >
-            {isManual ? (
-              <FolderGlyph className="h-6 w-6" />
-            ) : (
-              <span className="relative h-5 w-5">
-                <span className="absolute inset-x-0 top-0 h-[4px] rounded-[2px] bg-accent/80" />
-                <span className="absolute inset-x-0.5 top-[7px] h-[4px] rounded-[2px] bg-accent/50" />
-                <span className="absolute inset-x-1 top-[14px] h-[4px] rounded-[2px] bg-accent/25" />
-              </span>
-            )}
-          </span>
+          <FolderMark size={40} />
           <div className="min-w-0">
             {renaming ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -1099,7 +1052,7 @@ function BackToCollections({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="mb-3 inline-flex items-center gap-1.5 font-mono text-[11.5px] uppercase tracking-[0.16em] text-muted outline-none transition-colors duration-200 hover:text-heading"
+      className="mb-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted outline-none transition-colors duration-200 hover:text-heading"
     >
       <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
         <path d="M14 6l-6 6 6 6" />
@@ -1124,7 +1077,7 @@ function Breadcrumb({
     </svg>
   );
   return (
-    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] uppercase tracking-[0.12em]">
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium">
       <button
         type="button"
         onClick={onRoot}
@@ -1163,7 +1116,7 @@ function SectionLabel({
   className?: string;
 }) {
   return (
-    <p className={cn("mb-3 font-mono text-[11px] uppercase tracking-[0.2em] text-muted", className)}>
+    <p className={cn("mb-3 text-sm font-semibold text-heading", className)}>
       {children}
     </p>
   );
@@ -1189,9 +1142,7 @@ function FolderTileCard({
         "hover:border-line-strong hover:bg-card/60 focus-visible:ring-2 focus-visible:ring-accent/40",
       )}
     >
-      <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-card text-accent">
-        <FolderGlyph className="h-[22px] w-[22px]" />
-      </span>
+      <FolderMark size={32} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-heading text-[14.5px] font-semibold tracking-[-0.01em] text-heading">
           {folder.name}
@@ -1352,9 +1303,7 @@ function DropZoneEmpty({
 }) {
   return (
     <div className="workspace-panel flex flex-col items-center gap-3 px-5 py-12 text-center">
-      <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl border border-line bg-card text-accent">
-        <FolderGlyph className="h-7 w-7" />
-      </span>
+      <FolderMark size={44} />
       <div>
         <p className="font-heading text-[18px] font-semibold tracking-[-0.012em] text-heading">
           Drop files here to upload
@@ -1492,7 +1441,7 @@ function AddFilesDialog({
               )}
             >
               <div className="px-6 pt-6">
-                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
+                <p className="text-sm font-semibold text-heading">
                   Add files
                 </p>
                 <h2 className="mt-2 font-heading text-[20px] font-semibold tracking-[-0.018em] text-heading">
@@ -1550,7 +1499,7 @@ function AddFilesDialog({
                                 <path d="M5 12l5 5 9-11" />
                               </svg>
                             </span>
-                            <FileTile kind={item.kind} size={30} thumbUrl={item.thumbUrl} />
+                            <FileGlyph name={item.name} mime={item.mime} size={30} thumbUrl={item.thumbUrl} />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-mono text-[13px] text-heading">
                                 {f.name}

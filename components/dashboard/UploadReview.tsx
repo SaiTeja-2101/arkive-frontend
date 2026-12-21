@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, FileText, Folder, History, Image, Inbox, Pencil, Quote, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Folder, History, Inbox, Pencil, Quote, RotateCcw, X } from "lucide-react";
 import { apiFetch, type BackendCollection, type BackendFile } from "@/lib/api";
+import { FileGlyph } from "./FileGlyph";
+import { LibraryHeading } from "./LibraryHeading";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "./DashboardChrome";
 import { FilePreview, PreviewLoading, PreviewMessage } from "./FilePreview";
@@ -194,11 +196,7 @@ export function UploadReview() {
 
   return (
     <section className="mx-auto max-w-[1440px] space-y-5 pb-10">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div>
-          <h1 className="workspace-title">Review uploads</h1>
-          <p className="mt-1 max-w-lg text-sm text-muted">Check suggested names and where Arkive filed your uploads.</p>
-        </div>
+      <LibraryHeading title="Review uploads" description="Check names and destinations before approving." right={
         <nav aria-label="Upload review views" className="flex flex-wrap gap-1 rounded-lg border border-line bg-surface p-1">
           {([["queue", "To review", Inbox], ["history", "History", History]] as const).map(([key, title, Icon]) => (
             <button key={key} type="button" aria-pressed={tab === key} disabled={busy} onClick={() => changeTab(key)}
@@ -210,7 +208,7 @@ export function UploadReview() {
             </button>
           ))}
         </nav>
-      </header>
+      } />
 
       {notice && (
         <div role={notice.error ? "alert" : "status"} className="flex flex-wrap items-center gap-x-3 gap-y-1 workspace-panel px-4 py-2.5 text-sm text-heading">
@@ -242,13 +240,12 @@ export function UploadReview() {
               <h2 className="border-b border-line px-4 py-3.5 text-sm font-medium text-heading">{tab === "queue" ? "Upload queue" : "Recent decisions"}</h2>
               <ul className="max-h-[70dvh] divide-y divide-line overflow-auto">
                 {rows.map((item) => {
-                  const Icon = item.mime.startsWith("image/") ? Image : FileText;
                   return (
                     <li key={item.id}>
                       <button type="button" disabled={busy} aria-current={selected?.id === item.id ? "true" : undefined} onClick={() => selectItem(item.id)}
                         className={cn("workspace-result-row flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-card",
                           selected?.id === item.id && "lg:bg-card")}>
-                        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-card text-muted"><Icon size={16} aria-hidden="true" /></span>
+                        <FileGlyph name={item.name} mime={item.mime} size={29} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-heading">{item.name}</span>
                           <span className="mt-1 block text-xs leading-snug text-muted">{labelFor(item)}</span>

@@ -6,7 +6,7 @@ import { ArrowRight, CalendarDays, FileText, ScanText, Search } from "lucide-rea
 import { SEARCH_QUERY_LIMIT, searchHref } from "@/lib/search";
 import { Headland } from "./Headland";
 
-const shortcuts = [
+export const quickFilters = [
   { label: "PDFs", icon: FileText, filters: { type: "pdf" } },
   { label: "Images with text", icon: ScanText, filters: { type: "image-text" } },
   { label: "This week", icon: CalendarDays, filters: { uploaded: "this-week" } },
@@ -41,7 +41,7 @@ export function SearchHero() {
           </button>
         </form>
         <nav aria-label="Quick filters" className="flex items-center gap-1 sm:gap-2">
-          {shortcuts.map(({ label, icon: Icon, filters }) => (
+          {quickFilters.map(({ label, icon: Icon, filters }) => (
             <Link key={label} href={searchHref({ q: "", ...filters })} className="workspace-button workspace-quiet">
               <Icon size={15} strokeWidth={1.7} aria-hidden="true" />{label}
             </Link>

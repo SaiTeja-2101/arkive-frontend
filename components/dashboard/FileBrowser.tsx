@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useLocalStorageState } from "@/lib/use-local-storage-state";
+import { FolderMark } from "./LibraryHeading";
 import { FileGlyph } from "./FileGlyph";
 import { ArrowRight, ChevronRight, Download, FileUp, LayoutGrid, List } from "lucide-react";
 import { UploadRow } from "./UploadSheet";
 import { cn } from "@/lib/utils";
 import {
   type FileItem,
-  type FileKind,
   type UploadJob,
 } from "./data";
 import type { BackendCollectionSummary } from "@/lib/api";
@@ -40,17 +40,6 @@ export const ALL_AUTO_SLUGS: Array<{ slug: string; name: string }> = [
   { slug: "other", name: "Other" },
 ];
 
-
-/* -------------------------------------------------------------------------- */
-/* File type tile                                                              */
-/* -------------------------------------------------------------------------- */
-export function FileTile({ kind, size = 40, thumbUrl }: {
-  kind: FileKind;
-  size?: number;
-  thumbUrl?: string | null;
-}) {
-  return <FileGlyph name={"file." + kind} size={size} thumbUrl={thumbUrl} />;
-}
 
 /* -------------------------------------------------------------------------- */
 /* View toggle                                                                 */
@@ -263,11 +252,7 @@ export function FileBrowser({
               <li key={collection.id}>
                 <button type="button" onClick={() => onOpenCollection(collection.id)}
                   className="home-folder flex min-h-[56px] w-full items-center gap-3 rounded-lg px-4 text-left transition-colors duration-150">
-                  <svg width="27" height="24" className="shrink-0" aria-hidden="true" viewBox="0 0 28 24">
-                    <path fill="var(--accent)" d="M1 4a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v12H1Z" />
-                    <path fill="var(--bg-surface)" d="M3 7h22v9H3Z" />
-                    <rect y="9" width="28" height="13" rx="2" fill="currentColor" />
-                  </svg>
+                  <FolderMark size={27} />
                   <span title={collection.name} className="flex-1 truncate text-[13px] font-medium text-heading">{collection.name}</span>
                   <span className="workspace-meta shrink-0 tabular-nums">{collection.fileCount} {collection.fileCount === 1 ? "file" : "files"}</span>
                   <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden="true" />

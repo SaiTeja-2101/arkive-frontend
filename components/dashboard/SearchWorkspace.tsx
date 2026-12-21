@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, CalendarDays, File, FileSearch, Folder, Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { quickFilters } from "./SearchHero";
+import { Headland } from "./Headland";
 import { FileGlyph } from "./FileGlyph";
 import { SEARCH_QUERY_LIMIT, SEARCH_RESULT_LIMIT, SEARCH_TYPES, UPLOAD_WINDOWS, hasSearch, parseSearchId, parseSearchType, parseUploadWindow, searchHref, searchParams, type BackendSearchResult, type SearchFilters } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -239,7 +241,18 @@ export function SearchWorkspace() {
                   onClick={() => setAttempt((value) => value + 1)}>Retry search</button>
               </SearchMessage>
             ) : !searching ? (
-              <SearchMessage title="Find a file" description="Enter a search or choose a filter to browse your files." />
+              <div className="search-start home-search relative isolate flex h-full min-h-[280px] flex-col items-center justify-center gap-3 overflow-hidden px-4 text-center">
+                <Headland />
+                <h3 className="workspace-section-title">Find a file</h3>
+                <p className="text-sm text-muted">Search for a name or phrase, or start with a filter.</p>
+                <nav aria-label="Quick filters" className="flex flex-wrap justify-center gap-2">
+                  {quickFilters.map(({ label, icon: Icon, filters }) => (
+                    <button type="button" className="workspace-button" key={label} onClick={() => applyFilters({ q: "", ...filters })}>
+                      <Icon size={15} aria-hidden="true" />{label}
+                    </button>
+                  ))}
+                </nav>
+              </div>
             ) : results.length === 0 ? (
               <SearchMessage title={q ? "No matches" : "No files in this view"} description={filterCount ? "Try a different search or clear a filter." : "Try a shorter phrase or a different keyword."} />
             ) : (

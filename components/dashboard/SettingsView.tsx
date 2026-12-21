@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
 import { useTheme } from "next-themes";
+import { LibraryHeading } from "./LibraryHeading";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { deleteAccount, listFiles, purgeFile } from "@/lib/api";
@@ -54,10 +55,7 @@ export function SettingsView() {
 
   return (
     <section className="w-full">
-      <header className="mb-6">
-        <h1 className="workspace-title">Settings</h1>
-        <p className="mt-1 text-muted">Manage your profile, appearance, storage, and account.</p>
-      </header>
+      <div className="mb-6"><LibraryHeading title="Settings" description="Manage your profile, appearance, storage, and account." /></div>
       <div className="grid min-w-0 gap-4 lg:grid-cols-[152px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="workspace-panel flex min-w-0 flex-wrap gap-1 p-1.5 lg:sticky lg:top-20 lg:self-start lg:flex-col">
           {["Profile", "Appearance", "Storage", "Plan", "Account"].map((label) => (
@@ -168,7 +166,7 @@ function AppearanceCard() {
           : "Choose how Arkive looks."
       }
     >
-      <div className="inline-flex flex-wrap gap-1 rounded-lg border border-line bg-bg p-1">
+      <div className="settings-themes">
         {options.map((o) => {
           const active = current === o.key;
           return (
@@ -177,10 +175,12 @@ function AppearanceCard() {
               type="button"
               onClick={() => setTheme(o.key)}
               aria-pressed={active}
-              className={cn("workspace-button workspace-quiet", active && "workspace-toggle-selected")}
+              className="settings-choice"
             >
-              {o.icon}
-              {o.label}
+              <span aria-hidden="true" className="theme-sample" data-theme-preview={o.key}>
+                <span /><span />
+              </span>
+              <span className="inline-flex items-center gap-1.5">{o.icon}{o.label}</span>
             </button>
           );
         })}

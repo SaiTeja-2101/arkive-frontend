@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -86,13 +87,19 @@ export function ChatHistoryPane({
   const closeRef = useRef<HTMLButtonElement>(null);
   const drawerOpen = isMobile && mobileOpen;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!drawerOpen) return;
     const trigger = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeRef.current?.focus({ preventScroll: true });
+    // Keep Escape available if a control lost focus while the drawer changed.
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) closeRef.current?.click();
+    }
+    document.addEventListener("keydown", closeOnEscape);
     return () => {
+      document.removeEventListener("keydown", closeOnEscape);
       document.body.style.overflow = overflow;
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
@@ -222,7 +229,7 @@ export function ChatHistoryPane({
 
   return (
     <>
-      {/* Mobile backdrop — only when drawer is open below md. */}
+      {/* Backdrop for the chat drawer below lg. */}
       <div
         onClick={onMobileClose}
         aria-hidden
@@ -243,10 +250,6 @@ export function ChatHistoryPane({
         inert={isMobile && !mobileOpen}
         onKeyDown={(event) => {
           if (!drawerOpen || event.defaultPrevented) return;
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            onMobileClose?.();
-          }
           if (event.key !== "Tab") return;
           const controls = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? [])
             .filter((control) => control.tabIndex >= 0 && control.getClientRects().length > 0);
