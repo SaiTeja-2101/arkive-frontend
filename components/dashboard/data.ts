@@ -56,6 +56,9 @@ export function backendToFileItem(row: BackendFile): FileItem {
     lastOpenedAt: row.lastOpenedAt ?? null,
     createdAt: row.createdAt ?? null,
     thumbUrl: row.thumbUrl ?? null,
+    // Reuse only a small excerpt from the list response. Never serialize the
+    // full extracted document into the workspace's client props.
+    preview: row.mime?.startsWith("image/") ? undefined : row.extractedText?.slice(0, 220).trim() || undefined,
     mime: row.mime,
   };
 }

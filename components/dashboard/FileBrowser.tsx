@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useLocalStorageState } from "@/lib/use-local-storage-state";
 import { FileGlyph } from "./FileGlyph";
 import { ArrowRight, ChevronRight, Download, FileUp, LayoutGrid, List } from "lucide-react";
@@ -101,6 +102,26 @@ export function FileRow({ file, onOpen, onDownload, selected, selectionActive, o
   );
 }
 
+function CardPreview({ file }: { file: FileItem }) {
+  const [failed, setFailed] = useState<string>();
+  const excerpt = file.preview?.replace(/^#{1,6}\s+/, "");
+  return (
+    <span aria-hidden="true" className="home-card-preview">
+      {file.thumbUrl && file.thumbUrl !== failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={file.thumbUrl} alt="" loading="lazy" className="size-full object-cover object-top"
+          onError={() => setFailed(file.thumbUrl!)} />
+      ) : excerpt ? (
+        <span className="home-card-page">
+          <span className="line-clamp-4 whitespace-pre-line wrap-anywhere">{excerpt}</span>
+        </span>
+      ) : (
+        <FileGlyph name={file.name} mime={file.mime} size={42} />
+      )}
+    </span>
+  );
+}
+
 export function FileCard({
   file,
   onOpen,
@@ -116,24 +137,20 @@ export function FileCard({
   onToggleSelect?: () => void;
 }) {
   return (
-    <div className={cn("workspace-panel relative flex h-full min-w-0 flex-col p-3 transition-colors duration-150 hover:bg-card", selected && "workspace-grid-selected")}>
-      <div className="flex items-start justify-between gap-2">
-        <FileGlyph name={file.name} mime={file.mime} size={34} thumbUrl={file.thumbUrl} />
-        <div className="relative z-10 flex items-center gap-1 has-[[aria-expanded=true]]:z-30">
-          {onToggleSelect && <SelectCheck name={file.name} checked={Boolean(selected)} onToggle={onToggleSelect} />}
-          <FileActionsMenu file={file} compact />
-        </div>
+    <div className={cn("workspace-panel file-grid-card relative flex h-full min-w-0 flex-col transition-colors duration-150 hover:bg-card", selected && "workspace-grid-selected")}>
+      <div className="relative z-10 flex items-center gap-1 px-2 has-[[aria-expanded=true]]:z-30">
+        <FileGlyph name={file.name} mime={file.mime} size={20} />
+        <span className="workspace-meta min-w-0 flex-1 truncate">{file.size}</span>
+        {onToggleSelect && <SelectCheck name={file.name} checked={Boolean(selected)} onToggle={onToggleSelect} />}
+        <FileActionsMenu file={file} compact />
       </div>
       <button type="button" title={file.name} aria-label={`${selectionActive ? "Select or deselect" : "Open"} ${file.name}`}
         onClick={selectionActive && onToggleSelect ? onToggleSelect : onOpen}
-        className="mt-2 flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-md text-left after:absolute after:inset-0 after:rounded-lg">
-        <span className="line-clamp-2 max-w-full wrap-anywhere text-sm font-medium text-heading">{file.name}</span>
-        <span className="workspace-meta mt-1 max-w-full truncate">{[file.size, file.collection].filter(Boolean).join(" · ")}</span>
+        className="flex min-w-0 flex-1 flex-col rounded-md px-2 pb-3 text-left after:absolute after:inset-0 after:rounded-lg">
+        <CardPreview file={file} />
+        <span className="mt-2 line-clamp-2 max-w-full flex-1 wrap-anywhere px-1 text-[13px] font-medium leading-[18px] text-heading">{file.name}</span>
+        <span className="workspace-meta mt-1 block max-w-full truncate px-1">{[file.opened, file.collection, file.tags?.[0]].filter(Boolean).join(" · ")}</span>
       </button>
-      <div className="workspace-meta mt-2 flex min-w-0 items-center justify-between gap-2 border-t border-line pt-2">
-        <span className="shrink-0">{file.opened}</span>
-        {file.tags?.[0] && <span className="truncate rounded border border-line px-1.5">{file.tags[0]}</span>}
-      </div>
     </div>
   );
 }

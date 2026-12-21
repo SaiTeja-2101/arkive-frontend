@@ -217,17 +217,20 @@ function NavRow({
 /* -------------------------------------------------------------------------- */
 /* + New button + popover menu                                                 */
 /* -------------------------------------------------------------------------- */
+type NewActions = {
+  onCreateCollection: () => void;
+} & (
+  | { onPickFiles: (files: File[]) => void; onPickFolder: (files: File[]) => void; onOpenUpload?: never }
+  | { onPickFiles?: never; onPickFolder?: never; onOpenUpload: () => void }
+);
+
 function NewButton({
   compact,
   onPickFiles,
   onPickFolder,
   onCreateCollection,
-}: {
-  compact: boolean;
-  onPickFiles: (files: File[]) => void;
-  onPickFolder: (files: File[]) => void;
-  onCreateCollection: () => void;
-}) {
+  onOpenUpload,
+}: NewActions & { compact: boolean }) {
   const reduceMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -260,9 +263,9 @@ function NewButton({
 
   const items = [
     {
-      label: "Upload files",
+      label: onOpenUpload ? "Upload files or folder" : "Upload files",
       detail: "Choose files from your device",
-      kbd: "U",
+      action: "upload",
       glyph: (
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 16V4M7 9l5-5 5 5" />
@@ -273,7 +276,7 @@ function NewButton({
     {
       label: "Upload folder",
       detail: "Keep the structure",
-      kbd: "F",
+      action: "folder",
       glyph: (
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
           <path d="M4 9.5h5l1.6-2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10.5a1 1 0 0 1 1-1z" />
@@ -284,7 +287,7 @@ function NewButton({
     {
       label: "Create collection",
       detail: "Group files by idea",
-      kbd: "C",
+      action: "collection",
       glyph: (
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="6" width="16" height="13" rx="1.5" />
@@ -296,6 +299,7 @@ function NewButton({
 
   return (
     <div ref={containerRef} className="relative">
+      {onPickFiles && onPickFolder && <>
       <input
         ref={filesInputRef}
         type="file"
@@ -319,6 +323,7 @@ function NewButton({
           mozdirectory: "",
         } as Record<string, string>)}
       />
+      </>}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -351,15 +356,16 @@ function NewButton({
             )}
             style={{ width: "min(264px, calc(100vw - 28px))" }}
           >
-            {items.map((it) => (
+            {items.filter((it) => !onOpenUpload || it.action !== "folder").map((it) => (
               <button
                 key={it.label}
                 type="button"
                 role="menuitem"
                 onClick={() => {
                   setOpen(false);
-                  if (it.kbd === "U") filesInputRef.current?.click();
-                  else if (it.kbd === "F") folderInputRef.current?.click();
+                  if (it.action === "upload" && onOpenUpload) onOpenUpload();
+                  else if (it.action === "upload") filesInputRef.current?.click();
+                  else if (it.action === "folder") folderInputRef.current?.click();
                   else onCreateCollection();
                 }}
                 className={cn(
@@ -564,6 +570,7 @@ export function Sidebar({
   active,
   onNavigate,
   onOpenPalette,
+  onOpenUpload,
   onPickFiles,
   onPickFolder,
   onCreateCollection,
@@ -575,19 +582,16 @@ export function Sidebar({
   collectionsBadge,
   recentBadge,
   storage,
-}: {
+}: NewActions & {
   active: string;
   onNavigate: (id: string) => void;
   onOpenPalette: () => void;
-  onPickFiles: (files: File[]) => void;
-  onPickFolder: (files: File[]) => void;
-  onCreateCollection: () => void;
   user: { name: string; email: string };
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
-  /** Override for the Collections nav row's badge (file count across all auto-collections). */
+  /** Number of collections in this workspace. */
   collectionsBadge?: string;
   /** Count of files that have been opened at least once (Recent destination). */
   recentBadge?: string;
@@ -758,8 +762,12 @@ export function Sidebar({
 
         <NewButton
           compact={effectiveCollapsed}
-          onPickFiles={(files) => { onMobileClose?.(); onPickFiles(files); }}
-          onPickFolder={(files) => { onMobileClose?.(); onPickFolder(files); }}
+          {...(onOpenUpload ? {
+            onOpenUpload: () => { onMobileClose?.(); onOpenUpload(); },
+          } : {
+            onPickFiles: (files: File[]) => { onMobileClose?.(); onPickFiles(files); },
+            onPickFolder: (files: File[]) => { onMobileClose?.(); onPickFolder(files); },
+          })}
           onCreateCollection={() => { onMobileClose?.(); onCreateCollection(); }}
         />
       </div>

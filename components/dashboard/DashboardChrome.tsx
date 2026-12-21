@@ -366,18 +366,30 @@ export function DashboardChrome({
       // The activity panel still works when storage is disabled.
     }
   }, [uploadPanelKey]);
+  const [collectionOpen, setCollectionOpen] = useState(false);
   useEffect(() => {
     let current = true;
     queueMicrotask(() => {
+      if (!current) return;
+      // Atlas has a separate layout. Open the correct dialog here before
+      // asking for files so a route change never drops a FileList.
+      const url = new URL(window.location.href);
+      const action = url.pathname === "/dashboard" && url.searchParams.get("new");
+      if (action === "upload" || action === "collection") {
+        url.searchParams.delete("new");
+        window.history.replaceState(null, "", url);
+        setUploadOpen(action === "upload");
+        setCollectionOpen(action === "collection");
+        return;
+      }
       try {
-        if (current && sessionStorage.getItem(uploadPanelKey) === "open") setUploadOpenState(true);
+        if (sessionStorage.getItem(uploadPanelKey) === "open") setUploadOpenState(true);
       } catch {
         // Keep the default panel state when storage is disabled.
       }
     });
     return () => { current = false; };
-  }, [uploadPanelKey]);
-  const [collectionOpen, setCollectionOpen] = useState(false);
+  }, [uploadPanelKey, setUploadOpen]);
   // When the New-collection dialog is opened for a subfolder, the parent id.
   const [collectionParent, setCollectionParent] = useState<string | undefined>(undefined);
   // Bumped on any folder mutation so an open folder page reloads live.

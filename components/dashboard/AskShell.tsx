@@ -76,15 +76,6 @@ export function AskShell({
     setHistoryMobileOpen(true);
   }, []);
 
-  const goHome = useCallback(() => router.push("/dashboard"), [router]);
-
-  // Sidebar's pick callbacks supply a File[]; we ignore them and just route
-  // home — uploads from /ask aren't supported in this revision.
-  const goHomeIgnoreFiles = useCallback(
-    () => router.push("/dashboard"),
-    [router],
-  );
-
   const onNavigate = useCallback(
     (id: string) => {
       if (id === "ask") return; // already here
@@ -104,9 +95,8 @@ export function AskShell({
           active="ask"
           onNavigate={onNavigate}
           onOpenPalette={() => router.push("/dashboard/search")}
-          onPickFiles={goHomeIgnoreFiles}
-          onPickFolder={goHomeIgnoreFiles}
-          onCreateCollection={goHome}
+          onOpenUpload={() => router.push("/dashboard?new=upload")}
+          onCreateCollection={() => router.push("/dashboard?new=collection")}
           user={user}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
