@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "./DashboardChrome";
@@ -36,29 +36,49 @@ export function FileActionsMenu({
 }) {
   const reduceMotion = useReducedMotion();
   const d = useDashboard();
-  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<CSSProperties | null>(null);
+  const open = position !== null;
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function showMenu(anchor: HTMLButtonElement) {
+    const rect = anchor.getBoundingClientRect();
+    const width = Math.min(196, document.documentElement.clientWidth - 24);
+    const below = window.innerHeight - rect.bottom - 16;
+    const above = rect.top - 16;
+    const up = below < 252 && above > below;
+    setPosition({
+      width,
+      left: Math.max(12, Math.min(rect.right - width, document.documentElement.clientWidth - width - 12)),
+      maxHeight: up ? above : below,
+      ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+    });
+  }
   const ref = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    const close = () => setPosition(null);
+    const onOutside = (event: Event) => {
+      if (!ref.current?.contains(event.target as Node)) close();
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
+    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("focusin", onOutside);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close);
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("focusin", onOutside);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close);
     };
   }, [open]);
 
   const run = (fn: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation();
-    setOpen(false);
+    setPosition(null);
+    trigger.current?.focus({ preventScroll: true });
     fn();
   };
 
@@ -88,13 +108,22 @@ export function FileActionsMenu({
     <div ref={ref} className={cn("relative", className)}>
       <button
         type="button"
+        ref={trigger}
         aria-label="More actions"
+        title="More actions"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            showMenu(event.currentTarget);
+          }
+        }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((v) => !v);
+          if (open) setPosition(null);
+          else showMenu(e.currentTarget);
         }}
         className={cn("workspace-button workspace-icon", open && "workspace-toggle-selected")}
       >
@@ -110,13 +139,28 @@ export function FileActionsMenu({
           <motion.div
             id={menuId}
             role="menu"
+            aria-label={"Actions for " + file.name}
+            style={position}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setPosition(null);
+                trigger.current?.focus({ preventScroll: true });
+              }
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+              const index = items.indexOf(document.activeElement as HTMLButtonElement);
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              items[(index + items.length + step) % items.length]?.focus();
+            }}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.99 }}
             transition={{ duration: 0.16, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
             className={cn(
-              "absolute right-0 top-[calc(100%+6px)] z-30 w-[196px] overflow-hidden rounded-xl p-1.5",
+              "fixed z-40 overflow-y-auto overscroll-contain rounded-lg p-1.5",
               "border border-line bg-surface",
               "shadow-[0_18px_40px_-22px_rgba(0,0,0,0.55),0_40px_80px_-30px_rgba(0,0,0,0.5)]",
             )}
@@ -158,9 +202,9 @@ function MenuRow({
       onClick={onRun(action.fn)}
       className={cn(
         "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left outline-none",
-        "font-body text-[13.5px] transition-colors duration-150 focus-visible:bg-card",
+        "workspace-nav-link text-[13px] transition-colors duration-150 focus-visible:bg-card",
         action.danger
-          ? "text-fg hover:bg-card hover:text-heading"
+          ? "text-[var(--workspace-danger)] hover:bg-card"
           : "text-heading hover:bg-card",
       )}
     >

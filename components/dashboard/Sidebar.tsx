@@ -146,7 +146,6 @@ type NavItem = {
   label: string;
   icon: (p: IconProps) => ReactNode;
   badge?: string;
-  kbd?: string;
 };
 
 const PRIMARY_NAV: NavItem[] = [
@@ -208,16 +207,6 @@ function NavRow({
             >
               {item.badge}
             </span>
-          )}
-          {item.kbd && (
-            <kbd
-              className={cn(
-                "rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10.5px] tracking-tight",
-                active ? "text-fg" : "text-muted",
-              )}
-            >
-              {item.kbd}
-            </kbd>
           )}
         </>
       )}
@@ -360,7 +349,7 @@ function NewButton({
               "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_6%,transparent)_inset,0_18px_40px_-22px_rgba(0,0,0,0.55),0_40px_80px_-30px_rgba(0,0,0,0.6)]",
               "p-1.5",
             )}
-            style={{ minWidth: 244 }}
+            style={{ width: "min(264px, calc(100vw - 28px))" }}
           >
             {items.map((it) => (
               <button
@@ -389,10 +378,10 @@ function NewButton({
                   {it.glyph}
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block truncate font-body text-[14px] font-medium tracking-[-0.005em] text-heading">
+                  <span className="block truncate text-[13px] font-medium tracking-[-0.005em] text-heading">
                     {it.label}
                   </span>
-                  <span className="mt-0.5 block truncate font-body text-[12.5px] text-muted">
+                  <span className="mt-0.5 block truncate text-[12px] text-muted">
                     {it.detail}
                   </span>
                 </span>
@@ -768,11 +757,11 @@ export function Sidebar({
         )}
 
         <NewButton
-            compact={effectiveCollapsed}
-            onPickFiles={(files) => { onMobileClose?.(); onPickFiles(files); }}
-            onPickFolder={(files) => { onMobileClose?.(); onPickFolder(files); }}
-            onCreateCollection={() => { onMobileClose?.(); onCreateCollection(); }}
-          />
+          compact={effectiveCollapsed}
+          onPickFiles={(files) => { onMobileClose?.(); onPickFiles(files); }}
+          onPickFolder={(files) => { onMobileClose?.(); onPickFolder(files); }}
+          onCreateCollection={() => { onMobileClose?.(); onCreateCollection(); }}
+        />
       </div>
 
       <nav

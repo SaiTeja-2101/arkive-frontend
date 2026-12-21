@@ -119,14 +119,14 @@ export function FileCard({
     <div className={cn("workspace-panel relative flex h-full min-w-0 flex-col p-3 transition-colors duration-150 hover:bg-card", selected && "workspace-grid-selected")}>
       <div className="flex items-start justify-between gap-2">
         <FileGlyph name={file.name} mime={file.mime} size={34} thumbUrl={file.thumbUrl} />
-        <div className="flex items-center gap-1">
+        <div className="relative z-10 flex items-center gap-1 has-[[aria-expanded=true]]:z-30">
           {onToggleSelect && <SelectCheck name={file.name} checked={Boolean(selected)} onToggle={onToggleSelect} />}
           <FileActionsMenu file={file} compact />
         </div>
       </div>
       <button type="button" title={file.name} aria-label={`${selectionActive ? "Select or deselect" : "Open"} ${file.name}`}
         onClick={selectionActive && onToggleSelect ? onToggleSelect : onOpen}
-        className="mt-2 flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-md text-left">
+        className="mt-2 flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-md text-left after:absolute after:inset-0 after:rounded-lg">
         <span className="line-clamp-2 max-w-full wrap-anywhere text-sm font-medium text-heading">{file.name}</span>
         <span className="workspace-meta mt-1 max-w-full truncate">{[file.size, file.collection].filter(Boolean).join(" · ")}</span>
       </button>
@@ -223,15 +223,15 @@ export function FileBrowser({
             </Link>
           )}
         </section>
-      {activeUploads.length > 0 && (
-        <section aria-labelledby="active-uploads-heading" className="mt-8">
-          <h2 id="active-uploads-heading" className="workspace-section-title mb-3">Upload activity</h2>
-          <ul className="workspace-panel divide-y divide-line px-2">
-            {activeUploads.map((job) => <UploadRow key={job.id} job={job} onCancel={onCancelUpload}
-              onRetry={onRetryUpload} onReplace={onReplaceUpload} />)}
-          </ul>
-        </section>
-      )}
+        {activeUploads.length > 0 && (
+          <section aria-labelledby="active-uploads-heading" className="mt-8">
+            <h2 id="active-uploads-heading" className="workspace-section-title mb-3">Upload activity</h2>
+            <ul className="workspace-panel divide-y divide-line px-2">
+              {activeUploads.map((job) => <UploadRow key={job.id} job={job} onCancel={onCancelUpload}
+                onRetry={onRetryUpload} onReplace={onReplaceUpload} />)}
+            </ul>
+          </section>
+        )}
       </div>
       {visibleCollections.length > 0 && (
         <section className="min-w-0" aria-labelledby="home-collections-heading">
