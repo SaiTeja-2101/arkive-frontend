@@ -114,7 +114,7 @@ export function RecentView({
   onChanged?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const { filesVersion } = useDashboard();
+  const { filesVersion, openUpload } = useDashboard();
   const [files, setFiles] = useState<FileItem[] | "error" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const sel = useFileSelection();
@@ -153,7 +153,7 @@ export function RecentView({
         <EmptyState
           title="No recent files"
           note="Upload a file to get started."
-          action={<Link className="workspace-button mt-2" href="/dashboard?new=upload">Upload files</Link>}
+          action={<button type="button" className="workspace-button mt-2" onClick={openUpload}>Upload files</button>}
         />
       ) : (
         <motion.ul

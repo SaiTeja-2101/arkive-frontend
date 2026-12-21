@@ -92,7 +92,7 @@ export function ChatHistoryPane({
     const trigger = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    // The sliding panel is still inert until React finishes updating the aside.
+    // Move focus after the drawer has been made interactive.
     const frame = requestAnimationFrame(() => {
       if (!drawerRef.current?.contains(document.activeElement)) closeRef.current?.focus({ preventScroll: true });
     });
@@ -279,7 +279,10 @@ export function ChatHistoryPane({
           "max-lg:fixed max-lg:left-0 max-lg:top-0 max-lg:z-50 max-lg:h-dvh",
           "max-lg:!w-[300px]",
           "max-lg:transition-transform max-lg:duration-150 max-lg:ease-out",
-          mobileOpen ? "max-lg:translate-x-0" : "max-lg:invisible max-lg:-translate-x-full",
+          mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full",
+          // Before hydration only CSS knows the viewport. After that inert
+          // handles keyboard and pointer access without delaying focus.
+          !isMobile && "max-lg:invisible",
         )}
       >
       <div className={cn("flex shrink-0 flex-col gap-2 border-b border-line pb-3", effectiveCollapsed ? "items-center px-2" : "px-3")}>
