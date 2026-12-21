@@ -158,8 +158,8 @@ export function AISuggestions({
       out.push({
         id: `grouped-${c.id}`,
         kind: "grouped",
-        title: `AI grouped ${c.fileCount} file${c.fileCount === 1 ? "" : "s"} into ${c.name}`,
-        detail: relativeGrew(c.lastGrowAt),
+        title: `Filed in ${c.name}`,
+        detail: `${relativeGrew(c.lastGrowAt)} · ${c.fileCount} ${c.fileCount === 1 ? "file" : "files"} in collection`,
         action: "View",
         onClick: () => onViewCollection?.(c.id),
       });
@@ -177,7 +177,7 @@ export function AISuggestions({
   return (
     <section className="mt-8" aria-labelledby="home-suggestions-heading">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="home-suggestions-heading" className="workspace-section-title">Suggestions</h2>
+        <h2 id="home-suggestions-heading" className="workspace-section-title">Library updates</h2>
         {canExpand && (
           <button type="button" onClick={() => setShowAll((value) => !value)}
             className="workspace-button workspace-link workspace-quiet" aria-expanded={showAll}>
@@ -211,16 +211,16 @@ function CardButton({ card }: { card: AiCard }) {
         <SuggestionGlyph kind={card.kind} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-body text-[15px] font-medium tracking-[-0.005em] text-heading">
+        <span className="block truncate text-[13px] font-medium text-heading">
           {card.title}
         </span>
-        <span className="mt-1 block truncate font-mono text-[12.5px] tracking-tight text-muted">
+        <span className="workspace-meta mt-0.5 block truncate">
           {card.detail}
         </span>
       </span>
-      <span
+      {interactive && <span
         className={cn(
-          "shrink-0 font-body text-[13.5px] font-medium tracking-[-0.003em]",
+          "shrink-0 text-[13px] font-medium",
           "text-muted transition-colors duration-200",
           interactive && "group-hover:text-accent",
         )}
@@ -232,7 +232,7 @@ function CardButton({ card }: { card: AiCard }) {
         >
           →
         </span>
-      </span>
+      </span>}
     </>
   );
 

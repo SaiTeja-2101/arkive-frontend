@@ -11,7 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
 import { useTheme } from "next-themes";
-import { Moon, Sun, Search, X, Archive, ChevronDown, LogOut } from "lucide-react";
+import { Moon, Sun, Search, X, Plus, ChevronDown, LogOut, PanelLeft, Compass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useIsMobile } from "@/lib/use-is-mobile";
@@ -21,10 +21,20 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 /* -------------------------------------------------------------------------- */
 /* Brand                                                                       */
 /* -------------------------------------------------------------------------- */
+function ArkiveMark() {
+  return (
+    <svg viewBox="0 0 28 28" width="25" height="25" className="shrink-0 text-[var(--workspace-copper)]"
+      fill="currentColor" aria-hidden="true">
+      <path d="m1 24 10.4-21H17L6.7 24Zm8.6 0 4.7-9.5L19 24Z" />
+      <path d="m15.7 11.7 2.8-5.6L27 24h-5.6Z" opacity=".75" />
+    </svg>
+  );
+}
+
 function Wordmark() {
   return (
-    <span aria-hidden="true" className="flex items-center gap-2.5 text-[16px] font-bold tracking-tight text-heading">
-      <Archive size={21} strokeWidth={1.8} className="text-[var(--workspace-copper)]" />
+    <span aria-hidden="true" className="flex items-center gap-2.5 text-[19px] font-bold tracking-[-0.04em] text-heading">
+      <ArkiveMark />
       Arkive
     </span>
   );
@@ -46,23 +56,6 @@ const IconHome = ({ className }: IconProps) => (
     strokeLinejoin="round"
   >
     <path d="M3.5 10.5 12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-3.5v-6h-7v6H5a1.5 1.5 0 0 1-1.5-1.5z" />
-  </svg>
-);
-
-/* Atlas — 4-point compass-star with a quiet center mark.
-   Concave-edged so it reads as "intelligence / north star", not a chat icon. */
-const IconAtlas = ({ className }: IconProps) => (
-  <svg
-    viewBox="0 0 24 24"
-    className={className}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={1.5}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M12 3 L13.05 10.95 L21 12 L13.05 13.05 L12 21 L10.95 13.05 L3 12 L10.95 10.95 Z" />
-    <circle cx="12" cy="12" r="0.85" fill="currentColor" stroke="none" />
   </svg>
 );
 
@@ -159,7 +152,7 @@ type NavItem = {
 const PRIMARY_NAV: NavItem[] = [
   { id: "home", label: "Home", icon: IconHome },
   { id: "search", label: "Search", icon: Search },
-  { id: "ask", label: "Atlas", icon: IconAtlas, kbd: "J" },
+  { id: "ask", label: "Atlas", icon: Compass },
   { id: "recent", label: "Recent", icon: IconClock },
 ];
 
@@ -189,7 +182,7 @@ function NavRow({
       aria-label={item.label}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "workspace-nav-link group flex w-full items-center rounded-md text-[13px] font-medium transition-colors duration-150",
+        "workspace-nav-link group flex w-full items-center rounded-lg text-[13px] font-medium transition-colors duration-150",
         active
           ? "bg-card font-semibold text-heading"
           : "text-fg hover:bg-card/70 hover:text-heading",
@@ -236,10 +229,12 @@ function NavRow({
 /* + New button + popover menu                                                 */
 /* -------------------------------------------------------------------------- */
 function NewButton({
+  compact,
   onPickFiles,
   onPickFolder,
   onCreateCollection,
 }: {
+  compact: boolean;
   onPickFiles: (files: File[]) => void;
   onPickFolder: (files: File[]) => void;
   onCreateCollection: () => void;
@@ -340,28 +335,15 @@ function NewButton({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="workspace-button group w-full"
+        className={cn("workspace-button sidebar-new group", compact ? "workspace-icon" : "w-full")}
+        title={compact ? "New" : undefined}
+        aria-label="New"
       >
-        <span
-          aria-hidden
-          className={cn(
-            "grid h-[22px] w-[22px] place-items-center rounded-md bg-card text-muted",
-            "transition-colors duration-150 group-hover:text-heading",
-          )}
-        >
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </span>
-        <span className="flex-1 text-left text-[13px] font-medium text-heading">
-          New
-        </span>
-        <span
-          aria-hidden
-          className="font-mono text-[11px] tracking-tight text-muted"
-        >
-          {open ? "esc" : "N"}
-        </span>
+        <Plus size={17} strokeWidth={1.8} aria-hidden="true" />
+        {!compact && <>
+          <span className="flex-1 text-left">New</span>
+          <ChevronDown size={15} aria-hidden="true" className="text-muted" />
+        </>}
       </button>
 
       <AnimatePresence>
@@ -373,7 +355,7 @@ function NewButton({
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -2, scale: 0.99 }}
             transition={{ duration: 0.18, ease: EASE }}
             className={cn(
-              "absolute left-0 right-0 top-[calc(100%+8px)] z-50 origin-top overflow-hidden rounded-xl",
+              "absolute left-0 top-[calc(100%+8px)] z-50 origin-top overflow-hidden rounded-xl",
               "border border-line bg-surface",
               "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_6%,transparent)_inset,0_18px_40px_-22px_rgba(0,0,0,0.55),0_40px_80px_-30px_rgba(0,0,0,0.6)]",
               "p-1.5",
@@ -414,9 +396,7 @@ function NewButton({
                     {it.detail}
                   </span>
                 </span>
-                <kbd className="hidden shrink-0 rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-muted sm:inline">
-                  {it.kbd}
-                </kbd>
+
               </button>
             ))}
           </motion.div>
@@ -708,7 +688,7 @@ export function Sidebar({
       <div
         className={cn(
           "flex h-14 shrink-0 items-center",
-          effectiveCollapsed ? "justify-center gap-1 px-1" : "justify-between px-5",
+          effectiveCollapsed ? "justify-center" : "justify-between pl-5 pr-3",
         )}
       >
         {!effectiveCollapsed && (
@@ -727,7 +707,6 @@ export function Sidebar({
             <X size={18} aria-hidden="true" />
           </button>
         )}
-        {effectiveCollapsed && <Archive size={20} aria-hidden="true" className="text-[var(--workspace-copper)]" />}
         {onToggleCollapse && !isMobile && (
           <button
             type="button"
@@ -741,20 +720,7 @@ export function Sidebar({
               "focus-visible:ring-2 focus-visible:ring-accent/40",
             )}
           >
-            <motion.svg
-              viewBox="0 0 24 24"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              animate={{ rotate: effectiveCollapsed ? 180 : 0 }}
-              transition={{ duration: 0.22, ease: EASE }}
-            >
-              <path d="M14 6l-6 6 6 6" />
-            </motion.svg>
+            <PanelLeft size={16} strokeWidth={1.7} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -762,7 +728,7 @@ export function Sidebar({
       {/* Header cluster: Search + New */}
       <div
         className={cn(
-          "flex flex-col gap-2 pb-4",
+          "flex flex-col gap-2 pb-4 pt-2",
           effectiveCollapsed ? "items-center px-2" : "px-3",
         )}
       >
@@ -786,7 +752,7 @@ export function Sidebar({
             onClick={openSearch}
             aria-keyshortcuts="Control+K Meta+K"
             className={cn(
-              "workspace-button group w-full",
+              "workspace-button sidebar-search group w-full",
               "transition-colors duration-200 hover:border-line-strong hover:bg-card",
               "focus-visible:ring-2 focus-visible:ring-accent/40",
             )}
@@ -801,42 +767,17 @@ export function Sidebar({
           </button>
         )}
 
-        {effectiveCollapsed ? (
-          <button
-            type="button"
-            onClick={() => onCreateCollection()}
-            aria-label="New (open from expanded sidebar)"
-            title="Expand to use + New"
-            className={cn(
-              "inline-grid h-10 w-10 place-items-center rounded-lg outline-none",
-              "border border-line bg-surface",
-              "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-              "focus-visible:ring-2 focus-visible:ring-accent/40",
-            )}
-          >
-            <span
-              aria-hidden
-              className="grid h-[20px] w-[20px] place-items-center rounded-md bg-accent text-accent-on"
-            >
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </span>
-          </button>
-        ) : (
-          <NewButton
+        <NewButton
+            compact={effectiveCollapsed}
             onPickFiles={(files) => { onMobileClose?.(); onPickFiles(files); }}
             onPickFolder={(files) => { onMobileClose?.(); onPickFolder(files); }}
             onCreateCollection={() => { onMobileClose?.(); onCreateCollection(); }}
           />
-        )}
       </div>
 
-      {/* Primary nav — Home → Atlas → Recent → Collections → Shared, then
-          a hairline divider, then Trash as the only secondary item. */}
       <nav
         aria-label="Sidebar navigation"
-        className="flex-1 overflow-y-auto px-2 pb-4"
+        className="min-h-0 flex-1 overflow-y-auto px-3 pb-4"
       >
         {[PRIMARY_NAV, SECONDARY_NAV].map((group, index) => (
           <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-3 border-t border-line pt-3")}>

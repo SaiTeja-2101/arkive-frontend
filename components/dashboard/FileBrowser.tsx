@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Download, FileText, Folder, LayoutGrid, List } from "lucide-react";
+import Link from "next/link";
+import { useLocalStorageState } from "@/lib/use-local-storage-state";
+import { FileGlyph } from "./FileGlyph";
+import { ArrowRight, ChevronRight, Download, FileUp, LayoutGrid, List } from "lucide-react";
 import { UploadRow } from "./UploadSheet";
 import { cn } from "@/lib/utils";
 import {
@@ -41,58 +43,12 @@ export const ALL_AUTO_SLUGS: Array<{ slug: string; name: string }> = [
 /* -------------------------------------------------------------------------- */
 /* File type tile                                                              */
 /* -------------------------------------------------------------------------- */
-const KIND_TONE: Record<FileKind, string> = {
-  PDF: "text-fg",
-  MD: "text-accent",
-  DOCX: "text-fg",
-  PNG: "text-muted",
-  FIG: "text-fg",
-  MP3: "text-muted",
-  MP4: "text-muted",
-  TXT: "text-muted",
-  XLSX: "text-fg",
-};
-
-export function FileTile({
-  kind,
-  size = 40,
-  thumbUrl,
-}: {
+export function FileTile({ kind, size = 40, thumbUrl }: {
   kind: FileKind;
   size?: number;
-  /** When set (image files), render the real thumbnail instead of the kind chip. */
   thumbUrl?: string | null;
 }) {
-  if (thumbUrl) {
-    return (
-      <span
-        aria-hidden
-        className="block shrink-0 overflow-hidden rounded-md border border-line bg-card"
-        style={{ width: size, height: size }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={thumbUrl}
-          alt=""
-          loading="lazy"
-          className="h-full w-full object-cover"
-        />
-      </span>
-    );
-  }
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center rounded-md border border-line bg-card",
-        "font-mono text-[11px] font-medium tracking-tight",
-        KIND_TONE[kind],
-      )}
-      style={{ width: size, height: size }}
-    >
-      {kind}
-    </span>
-  );
+  return <FileGlyph name={"file." + kind} size={size} thumbUrl={thumbUrl} />;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -102,7 +58,7 @@ type View = "list" | "grid";
 
 function ViewToggle({ view, onChange }: { view: View; onChange: (view: View) => void }) {
   return (
-    <div role="group" aria-label="Recent files layout" className="flex items-center gap-1">
+    <div role="group" aria-label="Recent files layout" className="home-layout-switch flex items-center">
       {([["list", List, "List view"], ["grid", LayoutGrid, "Grid view"]] as const).map(([value, Icon, label]) => (
         <button key={value} type="button" aria-label={label} title={label} aria-pressed={view === value}
           className={cn("workspace-button workspace-icon border", view === value && "workspace-toggle-selected")}
@@ -129,7 +85,7 @@ export function FileRow({ file, onOpen, onDownload, selected, selectionActive, o
       <button type="button" aria-label={`${selectionActive ? "Select or deselect" : "Open"} ${file.name}`}
         onClick={selectionActive && onToggleSelect ? onToggleSelect : onOpen}
         className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-md text-left">
-        <FileTile kind={file.kind} thumbUrl={file.thumbUrl} size={30} />
+        <FileGlyph name={file.name} mime={file.mime} thumbUrl={file.thumbUrl} size={30} />
         <span className="min-w-0 flex-1">
           <span title={file.name} className="block truncate text-sm font-medium text-heading">{file.name}</span>
           <span className="workspace-meta block truncate">{[type, file.size, file.collection].filter(Boolean).join(" · ")}</span>
@@ -162,7 +118,7 @@ export function FileCard({
   return (
     <div className={cn("workspace-panel relative flex h-full min-w-0 flex-col p-3 transition-colors duration-150 hover:bg-card", selected && "workspace-grid-selected")}>
       <div className="flex items-start justify-between gap-2">
-        <FileTile kind={file.kind} size={34} thumbUrl={file.thumbUrl} />
+        <FileGlyph name={file.name} mime={file.mime} size={34} thumbUrl={file.thumbUrl} />
         <div className="flex items-center gap-1">
           {onToggleSelect && <SelectCheck name={file.name} checked={Boolean(selected)} onToggle={onToggleSelect} />}
           <FileActionsMenu file={file} compact />
@@ -184,7 +140,7 @@ export function FileCard({
 
 export function FileBrowser({
   files, uploads, collections, onCancelUpload, onRetryUpload, onReplaceUpload,
-  onOpenFile, onDownloadFile, onOpenCollection, onSeeAllCollections, afterUploads,
+  onOpenFile, onDownloadFile, onOpenCollection, onSeeAllCollections, onUpload,
 }: {
   files: FileItem[];
   uploads: UploadJob[];
@@ -196,70 +152,77 @@ export function FileBrowser({
   onDownloadFile: (file: FileItem) => void;
   onOpenCollection: (id: string) => void;
   onSeeAllCollections: () => void;
-  afterUploads: ReactNode;
+  onUpload: () => void;
 }) {
-  const [view, setView] = useState<View>("list");
-  const recent = files.slice(0, view === "list" ? 7 : 8);
+  const [view, setView] = useLocalStorageState<View>("arkive.home.layout", "list");
+  const recent = files.slice(0, 8);
   const activeUploads = [...uploads].sort((a, b) => b.addedAt - a.addedAt);
-  const visibleCollections = [...collections].sort((a, b) => b.fileCount - a.fileCount || a.name.localeCompare(b.name)).slice(0, 8);
+  const visibleCollections = [...collections]
+    .sort((a, b) => b.fileCount - a.fileCount || a.name.localeCompare(b.name))
+    .slice(0, 8);
 
   return (
-    <>
-      <section aria-labelledby="recent-files-heading" className="mt-8">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id="recent-files-heading" className="workspace-section-title">Recent files</h2>
-          {recent.length > 0 && <ViewToggle view={view} onChange={setView} />}
-        </div>
-        {recent.length === 0 ? (
-          <div className="workspace-panel flex items-center gap-4 p-4 sm:p-6">
-            <span className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-card text-muted">
-              <FileText size={17} aria-hidden="true" />
-            </span>
-            <div>
-              <p className="font-semibold text-heading">No files yet</p>
+    <div className={cn("home-library mt-6 grid items-start gap-6", visibleCollections.length > 0 && "home-library-split")}>
+      <div className="min-w-0">
+        <section aria-labelledby="recent-files-heading">
+          <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
+            <h2 id="recent-files-heading" className="workspace-section-title">Recent files</h2>
+            {recent.length > 0 && <ViewToggle view={view} onChange={setView} />}
+          </div>
+          {recent.length === 0 ? (
+            <div className="workspace-panel flex flex-col items-center px-4 py-12 text-center">
+              <FileUp size={30} strokeWidth={1.5} className="mb-4 text-muted" aria-hidden="true" />
+              <p className="workspace-section-title">No files yet</p>
               <p className="mt-1 text-muted">Upload a file to start building your library.</p>
+              <button type="button" onClick={onUpload} className="workspace-button mt-4">Choose files</button>
             </div>
-          </div>
-        ) : view === "list" ? (
-          <div className="workspace-panel">
-            <div aria-hidden="true" className="workspace-meta hidden grid-cols-[minmax(0,1fr)_72px_80px_112px_36px] items-center gap-3 border-b border-line px-4 py-2.5 font-medium sm:grid">
-              <span>Name</span><span>Type</span><span>Size</span><span>Activity</span>
-            </div>
-            <ul className="divide-y divide-line">
-              {recent.map((file) => {
-                const type = /\.([a-z\d]{1,8})$/i.exec(file.name)?.[1]?.toUpperCase() ?? "File";
-                return (
-                  <li key={file.id} className="flex min-h-12 items-center gap-1 px-2 first:rounded-t-lg last:rounded-b-lg hover:bg-card sm:gap-3 sm:px-4">
-                    <button type="button" aria-label={`Open ${file.name}`} onClick={() => onOpenFile(file)}
-                      className="grid min-h-12 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] items-center gap-3 rounded-md text-left sm:grid-cols-[minmax(0,1fr)_72px_80px_112px]">
-                      <span className="flex min-w-0 items-center gap-3">
-                        <FileText size={16} className="shrink-0 text-muted" aria-hidden="true" />
-                        <span className="min-w-0">
-                          <span title={file.name} className="block truncate text-[13px] font-medium text-heading">{file.name}</span>
-                          <span className="workspace-meta block truncate sm:hidden">{[type, file.size, file.opened].filter(Boolean).join(" · ")}</span>
-                        </span>
-                      </span>
-                      <span className="workspace-meta hidden sm:block">{type}</span>
-                      <span className="workspace-meta hidden tabular-nums sm:block">{file.size}</span>
-                      <span className="workspace-meta hidden truncate sm:block" title={file.opened}>{file.opened}</span>
-                    </button>
-                    <button type="button" className="workspace-button workspace-icon" aria-label={`Download ${file.name}`}
-                      title="Download" onClick={() => onDownloadFile(file)}>
-                      <Download size={16} aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
+          ) : view === "grid" ? (
+            <ul className="home-file-grid grid gap-3">
+              {recent.map((file) => (
+                <li key={file.id} className="min-w-0"><FileCard file={file} onOpen={() => onOpenFile(file)} /></li>
+              ))}
             </ul>
-          </div>
-        ) : (
-          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-            {recent.map((file) => (
-              <li key={file.id}><FileCard file={file} onOpen={() => onOpenFile(file)} /></li>
-            ))}
-          </ul>
-        )}
-      </section>
+          ) : (
+            <div className="workspace-panel home-file-list">
+              <div aria-hidden="true" className="home-file-header workspace-meta items-center border-b border-line font-medium">
+                <span>Name</span><span>Type</span><span>Size</span><span>Last activity</span>
+              </div>
+              <ul className="divide-y divide-line">
+                {recent.map((file) => {
+                  const type = /\.([a-z\d]{1,8})$/i.exec(file.name)?.[1]?.toUpperCase() ?? "File";
+                  const activity = file.lastOpenedAt ? "Opened" : "Uploaded";
+                  return (
+                    <li key={file.id} className="home-file-row flex items-center transition-colors duration-150 last:rounded-b-lg">
+                      <button type="button" aria-label={`Open ${file.name}`} onClick={() => onOpenFile(file)}
+                        className="home-file-open grid min-w-0 flex-1 items-center rounded-md text-left">
+                        <span className="flex min-w-0 items-center gap-3">
+                          <FileGlyph name={file.name} mime={file.mime} thumbUrl={file.thumbUrl} size={26} />
+                          <span className="min-w-0">
+                            <span title={file.name} className="block truncate text-[13px] font-medium text-heading">{file.name}</span>
+                            <span className="home-file-summary workspace-meta truncate">{[type, file.size, file.opened].filter(Boolean).join(" · ")}</span>
+                          </span>
+                        </span>
+                        <span className="workspace-meta truncate">{type}</span>
+                        <span className="workspace-meta truncate tabular-nums">{file.size}</span>
+                        <span className="workspace-meta truncate" title={activity + " " + file.opened}>{activity} {file.opened}</span>
+                      </button>
+                      <button type="button" className="home-download workspace-button workspace-icon" aria-label={`Download ${file.name}`}
+                        title="Download" onClick={() => onDownloadFile(file)}>
+                        <Download size={16} aria-hidden="true" />
+                      </button>
+                      <FileActionsMenu file={file} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {files.length > recent.length && (
+            <Link href="/dashboard/recent" className="workspace-button workspace-quiet workspace-link mt-2">
+              View all recent files <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          )}
+        </section>
       {activeUploads.length > 0 && (
         <section aria-labelledby="active-uploads-heading" className="mt-8">
           <h2 id="active-uploads-heading" className="workspace-section-title mb-3">Upload activity</h2>
@@ -269,28 +232,35 @@ export function FileBrowser({
           </ul>
         </section>
       )}
-      {afterUploads}
+      </div>
       {visibleCollections.length > 0 && (
-        <section aria-labelledby="home-collections-heading" className="mt-8">
-          <div className="mb-3 flex items-center justify-between gap-3">
+        <section className="min-w-0" aria-labelledby="home-collections-heading">
+          <div className="mb-3 flex min-h-9 items-center justify-between gap-2">
             <h2 id="home-collections-heading" className="workspace-section-title">Collections</h2>
-            <button type="button" className="workspace-button workspace-quiet workspace-link" onClick={onSeeAllCollections}>View all</button>
+            <button type="button" className="workspace-button workspace-quiet workspace-link" onClick={onSeeAllCollections}>
+              View all <ArrowRight size={14} aria-hidden="true" />
+            </button>
           </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="workspace-panel divide-y divide-line">
             {visibleCollections.map((collection) => (
-              <button key={collection.id} type="button" onClick={() => onOpenCollection(collection.id)}
-                className="workspace-panel flex items-center gap-3 p-3 text-left transition-colors duration-150 hover:bg-card sm:p-4">
-                <Folder size={17} className="shrink-0 text-muted" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span title={collection.name} className="block truncate text-[13px] font-semibold text-heading">{collection.name}</span>
-                  <span className="workspace-meta mt-0.5 block">{collection.fileCount} {collection.fileCount === 1 ? "file" : "files"}</span>
-                </span>
-              </button>
+              <li key={collection.id}>
+                <button type="button" onClick={() => onOpenCollection(collection.id)}
+                  className="home-folder flex min-h-[56px] w-full items-center gap-3 rounded-lg px-4 text-left transition-colors duration-150">
+                  <svg width="27" height="24" className="shrink-0" aria-hidden="true" viewBox="0 0 28 24">
+                    <path fill="var(--accent)" d="M1 4a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v12H1Z" />
+                    <path fill="var(--bg-surface)" d="M3 7h22v9H3Z" />
+                    <rect y="9" width="28" height="13" rx="2" fill="currentColor" />
+                  </svg>
+                  <span title={collection.name} className="flex-1 truncate text-[13px] font-medium text-heading">{collection.name}</span>
+                  <span className="workspace-meta shrink-0 tabular-nums">{collection.fileCount} {collection.fileCount === 1 ? "file" : "files"}</span>
+                  <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden="true" />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
-    </>
+    </div>
   );
 }
 

@@ -95,10 +95,7 @@ export function AskShell({
     [router],
   );
 
-  const collectionsTotal = initialCollections.reduce(
-    (sum, c) => sum + (c.fileCount ?? 0),
-    0,
-  );
+  const collectionsTotal = initialCollections.length;
 
   return (
     <askMobileCtx.Provider value={{ openSidebar, openHistory }}>

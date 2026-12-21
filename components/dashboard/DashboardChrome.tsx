@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, FolderCheck } from "lucide-react";
+import { ArrowRight, FolderCheck, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   addFileToCollection,
@@ -157,8 +157,9 @@ function TopBar({
   const label = active === "ask" ? "Atlas" : active.charAt(0).toUpperCase() + active.slice(1).replace("-", " ");
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className={cn("flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8",
+      active === "home" ? "mx-auto w-full max-w-[1200px] pt-4 md:pt-7" : "sticky top-0 z-20 h-14 border-b border-line bg-surface")}>
+      <div className="flex min-w-0 items-center gap-1 sm:gap-3">
         {onOpenMobileMenu && (
           <button type="button" onClick={onOpenMobileMenu} aria-label="Open menu" aria-haspopup="dialog"
             className="workspace-button workspace-icon md:hidden">
@@ -167,11 +168,22 @@ function TopBar({
             </svg>
           </button>
         )}
-        <span className="hidden text-[13px] text-muted sm:inline">Workspace</span>
-        <span aria-hidden="true" className="hidden text-muted sm:inline">/</span>
-        <span className="truncate text-[13px] font-semibold text-heading">{label}</span>
+        {active === "home" ? <h1 className="workspace-title">Home</h1> : (
+          <>
+            <Link href="/dashboard" className="hidden text-[13px] text-muted hover:text-heading sm:inline">Workspace</Link>
+            <span aria-hidden="true" className="hidden text-muted sm:inline">/</span>
+            <span className="truncate text-[13px] font-semibold text-heading">{label}</span>
+          </>
+        )}
       </div>
-      {active !== "home" && onUpload && (
+      {active === "home" && (
+        <Link href="/dashboard/review-uploads" aria-label="Review uploads" title="Review uploads"
+          className="workspace-button home-review-link ml-auto">
+          <Inbox size={16} aria-hidden="true" />
+          <span className="max-[374px]:sr-only">Review uploads</span>
+        </Link>
+      )}
+      {onUpload && (
         <button type="button" onClick={onUpload} className="workspace-button workspace-primary">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" />
@@ -498,10 +510,7 @@ export function DashboardChrome({
     () => files.filter((f) => f.lastOpenedAt).length,
     [files],
   );
-  const collectionsTotal = useMemo(
-    () => collections.reduce((sum, c) => sum + (c.fileCount ?? 0), 0),
-    [collections],
-  );
+  const collectionsTotal = collections.length;
 
   const onFileDeleted = useCallback(
     (id: string) => {

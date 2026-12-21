@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, CalendarDays, File, FileSearch, FileText, Folder, Image, Music2, Search, Table2, Video, X } from "lucide-react";
+import { ArrowUpRight, CalendarDays, File, FileSearch, Folder, Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { getPreviewKind } from "@/lib/preview-formats";
+import { FileGlyph } from "./FileGlyph";
 import { SEARCH_QUERY_LIMIT, SEARCH_RESULT_LIMIT, SEARCH_TYPES, UPLOAD_WINDOWS, hasSearch, parseSearchId, parseSearchType, parseUploadWindow, searchHref, searchParams, type BackendSearchResult, type SearchFilters } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "./data";
@@ -272,16 +272,12 @@ function SearchMessage({ title, description, children }: { title: string; descri
 }
 
 function SearchRow({ file, selected, onOpen }: { file: BackendSearchResult; selected: boolean; onOpen: () => void }) {
-  const kind = getPreviewKind({ ...file, extractedText: null });
-  const Icon = kind === "sheet" ? Table2 : kind === "image" ? Image : kind === "audio" ? Music2 : kind === "video" ? Video : FileText;
   const extension = /\.([a-z\d]{1,8})$/i.exec(file.name)?.[1].toUpperCase();
   return (
     <button id={fileRowId(file.id)} type="button" aria-label={"Preview " + file.name} aria-current={selected || undefined} onClick={onOpen}
       className={cn("workspace-result-row group flex min-h-[72px] w-full min-w-0 items-start gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-card",
         selected && "bg-card")}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-muted">
-        <Icon size={18} aria-hidden="true" />
-      </span>
+      <FileGlyph name={file.name} mime={file.mime} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-heading" title={file.name}>{file.name}</span>
         {file.snippet && (
