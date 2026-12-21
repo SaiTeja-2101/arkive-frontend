@@ -5,7 +5,7 @@ export function SearchExcerpt({ snippet }: { snippet: string }) {
   // text nodes, including anything that happens to look like HTML.
   return snippet.split(/\[\[h]]([\s\S]*?)\[\[\/h]]/g).map((part, index) =>
     index % 2 ? (
-      <mark key={index} className="rounded-sm bg-accent-subtle px-0.5 font-medium text-accent">
+      <mark key={index} className="workspace-match px-0.5 font-medium">
         {part}
       </mark>
     ) : <Fragment key={index}>{part}</Fragment>,

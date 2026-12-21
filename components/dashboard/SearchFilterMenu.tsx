@@ -126,16 +126,16 @@ export function SearchFilterMenu({ label, icon: Icon, value, groups, onChange }:
             if (!open) show();
           }
         }}
-        className={cn("inline-flex h-10 max-w-[min(17rem,85vw)] items-center gap-2.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-heading transition-colors hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        className={cn("workspace-button max-w-[min(17rem,85vw)]",
           value && "border-accent-border bg-accent-subtle",
           open && "border-accent bg-card")}>
-        <Icon size={15} aria-hidden="true" className="shrink-0 text-accent" />
+        <Icon size={15} aria-hidden="true" className="shrink-0 text-muted" />
         <span className="truncate">{selected?.label}</span>
         <ChevronDown size={15} aria-hidden="true" className={cn("ml-0.5 shrink-0 text-fg/70 motion-safe:transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div ref={menu} id={menuId} role="listbox" aria-label={label} style={position} onKeyDown={handleKeys}
-          className="fixed z-40 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-[0_14px_38px_-12px_rgba(0,0,0,.38)]">
+          className="fixed z-40 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1.5 shadow-[0_14px_38px_-12px_rgba(0,0,0,.38)]">
           {groups.map((group) => group.options.length > 0 && (
             <div key={group.label ?? "all"} role="group" aria-label={group.label}>
               {group.label && <div aria-hidden="true" className="mx-1 mb-0.5 mt-1 border-t border-line px-2 pb-1 pt-2 text-xs font-semibold text-fg/70">{group.label}</div>}
@@ -145,9 +145,9 @@ export function SearchFilterMenu({ label, icon: Icon, value, groups, onChange }:
                   <button key={option.value} type="button" role="option" aria-selected={active} tabIndex={-1}
                     data-label={option.label.toLocaleLowerCase()}
                     onClick={() => { close(); onChange(option.value); }}
-                    className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-heading outline-none hover:bg-card focus:bg-card focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent",
+                    className={cn("workspace-nav-link flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-heading outline-none hover:bg-card focus:bg-card focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent",
                       active && "bg-accent-subtle font-semibold")}>
-                    <span className="grid size-4 shrink-0 place-items-center text-accent">{active && <Check size={14} aria-hidden="true" />}</span>
+                    <span className="grid size-4 shrink-0 place-items-center workspace-link">{active && <Check size={14} aria-hidden="true" />}</span>
                     <span className="min-w-0 flex-1 truncate" title={option.label}>{option.label}</span>
                     {option.count !== undefined && <span className="shrink-0 rounded bg-card px-1.5 py-0.5 font-mono text-[11px] font-normal tabular-nums text-fg/75" aria-label={option.count + " files"}>{option.count}</span>}
                   </button>

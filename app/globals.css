@@ -69,11 +69,11 @@
   --color-accent-border: var(--accent-border);
   --color-accent-on: var(--accent-on);
 
-  --font-heading: var(--font-space-grotesk), sans-serif;
-  --font-body: var(--font-dm-sans), sans-serif;
+  --font-heading: var(--workspace-font, var(--font-space-grotesk)), sans-serif;
+  --font-body: var(--workspace-font, var(--font-dm-sans)), sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
-  --font-sans: var(--font-dm-sans), sans-serif;
+  --font-sans: var(--workspace-font, var(--font-dm-sans)), sans-serif;
 }
 
 /* ------------------------------------------------------------------ */

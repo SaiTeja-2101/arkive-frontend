@@ -23,9 +23,8 @@ type Panel =
 
 const API = "/api/saved-views";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-const BUTTON = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
-const SECONDARY = cn(BUTTON, FOCUS, "border border-line-strong bg-surface text-heading enabled:hover:bg-card");
-const PRIMARY = cn(BUTTON, FOCUS, "bg-accent text-accent-on enabled:hover:bg-accent-hover");
+const SECONDARY = "workspace-button";
+const PRIMARY = "workspace-button workspace-primary";
 
 function fromView({ q, type, collection, uploaded }: View): SearchFilters {
   return { q: q ?? "", type: type ?? undefined, collection: collection ?? undefined, uploaded: uploaded ?? undefined };
@@ -143,17 +142,18 @@ export function SavedViews({ filters, canSave, collectionName, onOpen }: {
     : mode === "delete" ? "Delete saved view" : "Saved views";
 
   return (
-    <div className="ml-auto flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <button type="button" aria-haspopup="dialog" className={SECONDARY} onClick={() => show({ kind: "list" })}>
-        <Bookmark size={15} aria-hidden="true" className="text-accent" /> Saved views
+        <Bookmark size={15} aria-hidden="true" className="text-muted" /> Saved views
       </button>
-      <button type="button" aria-haspopup="dialog" disabled={!canSave} className={SECONDARY}
+      <button type="button" aria-haspopup="dialog" aria-label="Save view" title="Save view" disabled={!canSave}
+        className="workspace-button workspace-compact-label"
         onClick={() => show({ kind: "create", filters, collectionName })}>
-        <BookmarkPlus size={15} aria-hidden="true" className="text-accent" /> Save view
+        <BookmarkPlus size={15} aria-hidden="true" className="text-muted" /> <span className="hidden md:inline">Save view</span>
       </button>
 
       <dialog ref={dialog} aria-labelledby={titleId}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none overflow-hidden rounded-t-2xl border border-line-strong bg-surface text-heading shadow-2xl backdrop:bg-bg/70 sm:inset-0 sm:m-auto sm:max-w-[32rem] sm:rounded-2xl"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none overflow-hidden rounded-t-lg border border-line bg-surface text-heading shadow-2xl backdrop:bg-bg/70 sm:inset-0 sm:m-auto sm:max-w-[32rem] sm:rounded-lg"
         onCancel={(event) => { event.preventDefault(); close(); }}
         onClose={() => { if (!dialog.current?.open) setPanel(null); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}
@@ -161,10 +161,10 @@ export function SavedViews({ filters, canSave, collectionName, onOpen }: {
         <div className="flex max-h-[85dvh] min-h-0 flex-col pb-[env(safe-area-inset-bottom)]">
           <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
             <h2 ref={heading} tabIndex={-1} id={titleId} className="flex items-center gap-2.5 font-heading text-base font-semibold outline-none">
-              <Bookmark size={17} aria-hidden="true" className="text-accent" /> {title}
+              <Bookmark size={17} aria-hidden="true" className="text-muted" /> {title}
             </h2>
             <button type="button" aria-label="Close saved views" disabled={busy} onClick={close}
-              className={cn("grid size-10 place-items-center rounded-lg text-muted hover:bg-card hover:text-heading disabled:opacity-50", FOCUS)}>
+              className={cn("workspace-button workspace-icon", FOCUS)}>
               <X size={18} aria-hidden="true" />
             </button>
           </header>
@@ -196,10 +196,10 @@ export function SavedViews({ filters, canSave, collectionName, onOpen }: {
                             <span className="block break-words text-xs text-muted">{describe(fromView(view), view.collectionName)}</span>
                           </button>
                           <button type="button" aria-label={"Edit " + view.name} title="Edit view"
-                            className={cn("grid size-10 shrink-0 place-items-center rounded-lg text-fg hover:bg-card hover:text-heading", FOCUS)}
+                            className={cn("workspace-button workspace-icon", FOCUS)}
                             onClick={() => show({ kind: "edit", view })}><Pencil size={15} aria-hidden="true" /></button>
                           <button type="button" aria-label={"Delete " + view.name} title="Delete view"
-                            className={cn("grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-card hover:text-heading", FOCUS)}
+                            className={cn("workspace-button workspace-icon", FOCUS)}
                             onClick={() => show({ kind: "delete", view })}><Trash2 size={15} aria-hidden="true" /></button>
                         </li>
                       );
@@ -218,7 +218,7 @@ export function SavedViews({ filters, canSave, collectionName, onOpen }: {
                       View name
                       <input ref={nameInput} name="name" type="text" required maxLength={60} value={name}
                         onChange={(event) => setName(event.target.value)} disabled={busy}
-                        className={cn("mt-2 block h-10 w-full rounded-lg border border-line-strong bg-bg px-3 text-sm text-heading", FOCUS)}
+                        className={cn("workspace-text-input mt-2 block w-full text-sm text-heading", FOCUS)}
                         placeholder="Workshop screenshots" />
                     </label>
                     {editing && canSave && (

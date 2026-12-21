@@ -121,51 +121,47 @@ export function SearchPreview({ fileId, name, onClose, onOpened }: {
         }
       }}
       className={cn(
-        "fixed inset-0 m-0 h-dvh max-h-none w-dvw max-w-dvw overflow-hidden border-0 bg-surface p-0 text-fg backdrop:bg-bg open:flex open:flex-col lg:min-w-0 lg:max-w-none lg:rounded-xl lg:border lg:border-line-strong lg:shadow-sm",
+        "fixed inset-0 m-0 h-dvh max-h-none w-dvw max-w-dvw overflow-hidden border-0 bg-surface p-0 text-fg backdrop:bg-black/55 open:flex open:flex-col lg:min-w-0 lg:max-w-none lg:rounded-lg lg:border lg:border-line",
         expanded
-          ? "lg:inset-4 lg:h-[calc(100dvh-2rem)] lg:w-[calc(100dvw-2rem)] lg:backdrop:bg-bg/85"
-          : "lg:static lg:h-[calc(max(21rem,100dvh-22rem)+3rem+2px)] lg:w-full",
+          ? "lg:inset-4 lg:h-[calc(100dvh-2rem)] lg:w-[calc(100dvw-2rem)]"
+          : "workspace-search-docked lg:static lg:w-full",
       )}
     >
-      <header className="shrink-0 border-b border-line bg-surface">
-        <div className="flex items-center justify-between gap-3 px-3 py-2 lg:px-4">
+      <header className="shrink-0 border-b border-line bg-surface px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 items-start justify-between gap-2 max-lg:flex-wrap">
           <button id="search-preview-close" ref={closeRef} type="button" onClick={onClose}
-            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-heading hover:bg-card focus-visible:outline-2 focus-visible:outline-accent lg:order-last lg:w-10 lg:justify-center"
+            className="workspace-button workspace-quiet -ml-2 lg:order-last lg:ml-0 lg:w-9 lg:p-0"
             aria-label="Back to results" title="Back to results">
             <ArrowLeft size={18} aria-hidden="true" className="lg:hidden" />
             <span className="lg:hidden">Back to results</span>
-            <X size={19} aria-hidden="true" className="hidden lg:block" />
+            <X size={18} aria-hidden="true" className="hidden lg:block" />
           </button>
-          <div className="hidden items-center lg:flex">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />
-            <span className="px-2 text-sm font-medium text-fg">Preview</span>
+          <div className="min-w-0 max-lg:basis-full">
+            <h2 id="search-preview-title" title={filename} className="workspace-section-title truncate">{filename}</h2>
+            <p className="workspace-meta mt-0.5 min-h-4">{file && formatBytes(file.size)}</p>
           </div>
+        </div>
+        <div className="workspace-preview-actions mt-3">
+          {file && (
+            <>
+              <button type="button" disabled={downloading} onClick={handleDownload} className="workspace-button">
+                <Download size={16} aria-hidden="true" />
+                <span className="min-w-[6.4em] text-left">{downloading ? "Downloading…" : "Download"}</span>
+              </button>
+              <AskThisFileButton key={file.id} fileId={file.id} />
+              {file.mime.startsWith("image/") && <ScreenshotTextActions fileId={file.id} />}
+              {file.mime === "application/pdf" && <PdfPagePreparation fileId={file.id} />}
+            </>
+          )}
           <button type="button" ref={expandRef} onClick={toggleExpanded}
-            className="ml-auto hidden h-10 shrink-0 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold text-heading hover:bg-card focus-visible:outline-2 focus-visible:outline-accent lg:inline-flex">
+            className="workspace-button workspace-quiet ml-auto hidden lg:inline-flex">
             {expanded ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
             {expanded ? "Dock preview" : "Expand preview"}
           </button>
-          {file && (
-            <button type="button" disabled={downloading} onClick={handleDownload}
-              className="inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-line-strong px-2.5 text-sm font-semibold text-heading hover:bg-card focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
-              <Download size={16} aria-hidden="true" /> {downloading ? "Downloading…" : "Download"}
-            </button>
-          )}
         </div>
-        <div className="min-w-0 px-4 pb-3 lg:px-5">
-          <h2 id="search-preview-title" title={filename} className="truncate font-heading text-lg font-semibold tracking-tight text-heading">{filename}</h2>
-          {file && (
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className="font-mono text-xs text-fg/75">{formatBytes(file.size)}</p>
-              <AskThisFileButton key={file.id} fileId={file.id} />
-            </div>
-          )}
-          {downloadError && <p role="alert" className="mt-2 text-sm text-fg">The download couldn’t start. Try again.</p>}
-          {file?.mime.startsWith("image/") && <ScreenshotTextActions key={file.id} fileId={file.id} />}
-        </div>
+        {downloadError && <p role="alert" className="workspace-meta mt-2">The download couldn’t start. Try again.</p>}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-card/45">
-        {file?.mime === "application/pdf" && <PdfPagePreparation key={file.id} fileId={file.id} />}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-bg pb-[env(safe-area-inset-bottom)]">
         {file && <FilePreview file={file} />}
         {detail.status === "loading" && <PreviewLoading />}
         {detail.status === "error" && (

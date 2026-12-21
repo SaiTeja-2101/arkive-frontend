@@ -4,7 +4,7 @@ import { AskThisFileButton } from "./AskThisFileButton";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Download } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   apiFetch,
@@ -219,7 +219,7 @@ export function FileDetailModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE }}
             onClick={onClose}
-            className="absolute inset-0 bg-bg/70 backdrop-blur-md"
+            className="absolute inset-0 bg-black/55"
           />
 
           <div className="pointer-events-none absolute inset-0 grid place-items-center sm:px-6 sm:py-5">
@@ -232,53 +232,34 @@ export function FileDetailModal({
               }
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
-              transition={{ duration: 0.22, ease: EASE }}
+              transition={{ duration: 0.16, ease: EASE }}
               className={cn(
-                "pointer-events-auto relative flex h-full w-full max-w-[1180px] flex-col overflow-hidden sm:h-[92dvh] sm:max-h-[840px] sm:rounded-xl",
+                "pointer-events-auto relative flex h-full w-full max-w-[1180px] flex-col overflow-hidden sm:h-[92dvh] sm:max-h-[840px] sm:rounded-lg",
                 "border border-line bg-surface",
                 "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_28px_60px_-22px_rgba(0,0,0,0.55),0_60px_120px_-30px_rgba(0,0,0,0.6)]",
               )}
             >
-              {/* Header */}
-              <div className="flex shrink-0 items-center gap-2.5 border-b border-line bg-surface px-3 py-3 sm:gap-3 sm:px-5">
-                <span
-                  aria-hidden
-                  className={cn(
-                    "grid size-10 shrink-0 place-items-center rounded-lg border border-accent-border bg-accent-subtle text-accent",
-                    "font-mono text-[10px] font-semibold tracking-tight",
-                  )}
-                >
-                  {typeLabel}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate font-heading text-sm font-semibold tracking-tight text-heading sm:text-[16px]">
-                    {name || "Loading…"}
-                  </h2>
-                  <p className="mt-0.5 truncate font-body text-xs text-muted">
-                    {detail
-                      ? [
-                          formatBytes(detail.size),
-                          formatDate(detail.createdAt),
-                          collection,
-                        ]
-                          .filter(Boolean)
-                          .join("  ·  ")
-                      : " "}
-                  </p>
+              <header className="shrink-0 border-b border-line bg-surface px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 title={name} className="workspace-section-title truncate">{name || "Loading…"}</h2>
+                    <p className="workspace-meta mt-0.5 min-h-4 truncate">
+                      {detail && [typeLabel, formatBytes(detail.size), formatDate(detail.createdAt), collection].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <button type="button" ref={closeRef} onClick={onClose} aria-label="Close"
+                    className="workspace-button workspace-icon">
+                    <X size={18} aria-hidden="true" />
+                  </button>
                 </div>
-
-                {d && detail && state === "ready" && <AskThisFileButton key={detail.id} fileId={detail.id} compact />}
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  disabled={state !== "ready" || busy}
-                  aria-label="Download"
-                  className="inline-flex h-8 shrink-0 items-center gap-2 rounded-md border border-accent-border bg-accent-subtle px-2.5 text-xs font-medium text-accent transition-colors hover:bg-accent hover:text-accent-on focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 sm:px-3"
-                >
-                  <Download size={15} aria-hidden="true" />
-                  <span className="hidden sm:inline">{busy ? "Preparing…" : "Download"}</span>
-                </button>
-
+                <div className="workspace-preview-actions mt-3">
+                  <button type="button" onClick={handleDownload} disabled={state !== "ready" || busy} className="workspace-button">
+                    <Download size={15} aria-hidden="true" />
+                    <span className="min-w-[6.4em] text-left">{busy ? "Preparing…" : "Download"}</span>
+                  </button>
+                  {d && detail && state === "ready" && <AskThisFileButton key={detail.id} fileId={detail.id} />}
+                  {detail?.mime.startsWith("image/") && <ScreenshotTextActions key={detail.id} fileId={detail.id} />}
+                  {detail?.mime === "application/pdf" && <PdfPagePreparation key={detail.id} fileId={detail.id} />}
                 {/* Header "More" menu — Rename / Copy link / Delete (Drive-style).
                     Only when the workspace context is present (hidden on Ask). */}
                 {d && (
@@ -290,12 +271,7 @@ export function FileDetailModal({
                     aria-expanded={moreOpen}
                     onClick={() => setMoreOpen((v) => !v)}
                     disabled={state !== "ready" || !file}
-                    className={cn(
-                      "inline-grid h-8 w-8 place-items-center rounded-md outline-none",
-                      "text-muted transition-colors duration-200",
-                      "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
-                      moreOpen && "bg-card text-heading",
-                    )}
+                    className={cn("workspace-button workspace-icon", moreOpen && "workspace-toggle-selected")}
                   >
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden>
                       <circle cx="12" cy="5" r="1.7" />
@@ -344,22 +320,8 @@ export function FileDetailModal({
                 </div>
                 )}
 
-                <button
-                  type="button"
-                  ref={closeRef}
-                  onClick={onClose}
-                  aria-label="Close"
-                  className={cn(
-                    "inline-grid h-8 w-8 shrink-0 place-items-center rounded-md outline-none",
-                    "text-muted transition-colors duration-200",
-                    "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
-                  )}
-                >
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
-                    <path d="M6 6l12 12M18 6L6 18" />
-                  </svg>
-                </button>
-              </div>
+                </div>
+              </header>
 
               {downloadError && (
                 <p role="alert" className="border-b border-line bg-surface px-5 py-2 text-sm text-fg">
@@ -378,8 +340,6 @@ export function FileDetailModal({
                     }}
                   />
                 )}
-                {detail?.mime === "application/pdf" && <PdfPagePreparation key={detail.id} fileId={detail.id} />}
-                {detail?.mime.startsWith("image/") && <div className="px-4 pb-2"><ScreenshotTextActions key={detail.id} fileId={detail.id} /></div>}
                 {detail && <FilePreview key={detail.id} file={detail} />}
               </div>
 

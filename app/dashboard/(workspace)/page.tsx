@@ -12,32 +12,34 @@ export default function DashboardHomePage() {
 
   return (
     <>
-      <SearchHero greeting={d.user.firstName} />
-
-      <div className="mb-6 flex justify-end">
-        <Link href="/dashboard/review-uploads" className="inline-flex items-center gap-2 rounded-lg border border-line bg-card/60 px-3.5 py-2.5 text-sm font-medium text-heading transition-colors hover:border-line-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
-          <Inbox size={15} className="text-accent" aria-hidden="true" />
-          Review uploads
-          <ArrowUpRight size={14} className="text-muted" aria-hidden="true" />
-        </Link>
-      </div>
-
+      <SearchHero onUpload={d.openUpload} />
+      <FileBrowser
+        files={d.homeFiles}
+        uploads={d.uploads}
+        collections={d.collections}
+        onCancelUpload={d.cancelUpload}
+        onRetryUpload={d.retryUpload}
+        onReplaceUpload={d.replaceUploadFile}
+        onOpenFile={d.openFile}
+        onDownloadFile={d.downloadFile}
+        onOpenCollection={d.openCollection}
+        onSeeAllCollections={d.goToCollections}
+        afterUploads={
+          <Link href="/dashboard/review-uploads" className="workspace-panel mt-8 flex items-center gap-3 p-4 transition-colors duration-150 hover:bg-card">
+            <Inbox size={18} className="shrink-0 text-muted" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-heading">Review uploads</span>
+              <span className="workspace-meta mt-0.5 block">Check suggested names and collections.</span>
+            </span>
+            <ArrowUpRight size={16} className="shrink-0 text-muted" aria-hidden="true" />
+          </Link>
+        }
+      />
       <AISuggestions
         collections={d.collections}
         suggestions={d.suggestions}
         onReviewDuplicate={d.reviewDuplicate}
         onViewCollection={d.openCollection}
-      />
-
-      <FileBrowser
-        files={d.homeFiles}
-        uploads={d.uploads}
-        realCollections={d.collections}
-        onCancelUpload={d.cancelUpload}
-        onOpenFile={d.openFile}
-        onDownloadFile={d.downloadFile}
-        onOpenCollection={d.openCollection}
-        onSeeAllCollections={d.goToCollections}
       />
     </>
   );

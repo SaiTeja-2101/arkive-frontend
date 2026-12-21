@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Bell, FolderCheck } from "lucide-react";
+import { ArrowRight, FolderCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   addFileToCollection,
@@ -154,96 +154,32 @@ function TopBar({
   onUpload: () => void;
   onOpenMobileMenu?: () => void;
 }) {
-  const reduceMotion = useReducedMotion();
-  const label =
-    active === "home"
-      ? "Home"
-      : active.charAt(0).toUpperCase() + active.slice(1).replace("-", " ");
+  const label = active === "ask" ? "Atlas" : active.charAt(0).toUpperCase() + active.slice(1).replace("-", " ");
 
   return (
-    <motion.div
-      initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: EASE }}
-      className={cn(
-        "sticky top-0 z-20 flex h-[60px] items-center justify-between gap-3",
-        "border-b border-line/70 bg-bg/85 backdrop-blur-xl",
-        "px-4 sm:px-8 md:px-12",
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-2.5">
+    <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:px-8">
+      <div className="flex min-w-0 items-center gap-3">
         {onOpenMobileMenu && (
-          <button
-            type="button"
-            onClick={onOpenMobileMenu}
-            aria-label="Open menu"
-            className={cn(
-              "md:hidden inline-grid h-9 w-9 place-items-center rounded-md outline-none",
-              "text-fg transition-colors duration-150",
-              "hover:bg-card hover:text-heading",
-              "focus-visible:ring-2 focus-visible:ring-accent/40",
-            )}
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
+          <button type="button" onClick={onOpenMobileMenu} aria-label="Open menu" aria-haspopup="dialog"
+            className="workspace-button workspace-icon md:hidden">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" aria-hidden="true">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           </button>
         )}
-        <span className="hidden font-mono text-[12px] uppercase tracking-[0.2em] text-muted sm:inline">
-          Workspace
-        </span>
-        <span aria-hidden className="hidden text-muted sm:inline">
-          /
-        </span>
-        <span className="truncate font-mono text-[12px] uppercase tracking-[0.2em] text-heading">
-          {label}
-        </span>
-
-        <span aria-hidden className="ml-4 hidden shrink-0 items-center gap-1.5 font-mono text-[11.5px] text-muted lg:inline-flex">
-          <span className="relative h-1.5 w-1.5">
-            <span className="absolute inset-0 rounded-full bg-accent" />
-            <span className="absolute inset-0 animate-ping rounded-full bg-accent/60" />
-          </span>
-          synced
-        </span>
+        <span className="hidden text-[13px] text-muted sm:inline">Workspace</span>
+        <span aria-hidden="true" className="hidden text-muted sm:inline">/</span>
+        <span className="truncate text-[13px] font-semibold text-heading">{label}</span>
       </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          aria-label="Notifications"
-          className={cn(
-            "relative inline-grid h-9 w-9 place-items-center rounded-full outline-none",
-            "text-muted transition-colors duration-200",
-            "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
-          )}
-        >
-          <Bell size={16} strokeWidth={1.6} />
-          <span aria-hidden className="absolute right-[8px] top-[8px] h-1.5 w-1.5 rounded-full bg-accent" />
-        </button>
-
-        <motion.button
-          type="button"
-          onClick={onUpload}
-          whileHover={reduceMotion ? undefined : { y: -1 }}
-          whileTap={reduceMotion ? undefined : { y: 0, scale: 0.985 }}
-          transition={{ duration: 0.18, ease: EASE }}
-          className={cn(
-            "inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 outline-none",
-            "font-body text-[13.5px] font-medium tracking-[-0.005em] text-accent-on",
-            "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16),0_6px_14px_-6px_rgba(0,0,0,0.22)]",
-            "transition-[background-color,box-shadow] duration-200 hover:bg-accent-hover",
-            "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-          )}
-        >
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 16V4M7 9l5-5 5 5" />
-            <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" opacity={0.7} />
+      {active !== "home" && (
+        <button type="button" onClick={onUpload} className="workspace-button workspace-primary">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" />
           </svg>
           Upload
-        </motion.button>
-      </div>
-    </motion.div>
+        </button>
+      )}
+    </header>
   );
 }
 
@@ -350,6 +286,8 @@ export type DashboardContextValue = {
   /** Upload a whole folder (webkitdirectory) under a target folder, recreating its tree. */
   uploadFolderToCollection: (files: File[], parentCollectionId: string) => Promise<void>;
   cancelUpload: (id: string) => void;
+  retryUpload: (id: string) => void;
+  replaceUploadFile: (id: string, file: File) => void;
   reviewDuplicate: (s: BackendSuggestion) => void;
   refetchCollections: () => Promise<void>;
   refetchSuggestions: () => Promise<void>;
@@ -818,6 +756,8 @@ export function DashboardChrome({
     uploadToCollection,
     uploadFolderToCollection,
     cancelUpload,
+    retryUpload,
+    replaceUploadFile,
     reviewDuplicate: (s) => setDupReview(s),
     refetchCollections,
     refetchSuggestions,
@@ -863,8 +803,8 @@ export function DashboardChrome({
 
         <main
           className={cn(
-            "min-h-screen transition-[margin-left] duration-300 ease-out",
-            sidebarCollapsed ? "md:ml-[64px]" : "md:ml-[256px]",
+            "min-h-screen transition-[margin-left] duration-150 ease-out",
+            sidebarCollapsed ? "md:ml-[64px]" : "md:ml-[224px]",
           )}
         >
           <TopBar
@@ -874,8 +814,8 @@ export function DashboardChrome({
           />
 
           <div className={active === "search" || active === "review-uploads"
-            ? "mx-auto w-full max-w-[1600px] px-4 pb-10 pt-7 sm:px-7 lg:px-9 lg:pt-9"
-            : "mx-auto w-full max-w-[1180px] px-8 pb-32 pt-12 md:px-12 md:pt-16"}>
+            ? "mx-auto w-full max-w-[1600px] px-4 pb-8 pt-5 sm:px-6 lg:px-8 lg:pt-6"
+            : "mx-auto w-full max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pt-6"}>
             {children}
           </div>
         </main>

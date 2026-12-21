@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
+
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
@@ -19,7 +20,6 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 /*   1. duplicate    (Phase 7, highest-signal)                                 */
 /*   2. stale        (Phase 7, secondary)                                      */
 /*   3. grouped      (Phase 6 — top auto-collections by recency)               */
-/*   4. mock         (filler so a brand-new account still has 3 rows)          */
 /*                                                                             */
 /* Each rendered card is an `AiCard` with a `kind` (drives the icon glyph),    */
 /* `title`, `detail`, `action`, and an `onClick`.                              */
@@ -180,85 +180,38 @@ export function AISuggestions({
     hidden: {},
     visible: {
       transition: {
-        staggerChildren: reduceMotion ? 0 : 0.08,
-        delayChildren: reduceMotion ? 0 : 0.15,
+        staggerChildren: 0,
+        delayChildren: 0,
       },
     },
   };
 
   const row: Variants = {
     hidden: { opacity: 0, y: 6 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } },
+    visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: EASE } },
   };
 
+  if (!cards.length) return null;
+
   return (
-    <section className="mt-16">
-      <div className="flex items-end justify-between">
-        <div>
-          <p className="font-mono text-[11.5px] uppercase tracking-[0.2em] text-muted">
-            <span aria-hidden className="mr-2 text-accent">
-              ✦
-            </span>
-            Quiet intelligence
-          </p>
-          <h2
-            className={cn(
-              "mt-2 font-heading font-semibold tracking-[-0.018em] text-heading",
-              "text-[20px] md:text-[22px]",
-            )}
-          >
-            What Arkive noticed today
-          </h2>
-        </div>
+    <section className="mt-8" aria-labelledby="home-suggestions-heading">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="home-suggestions-heading" className="workspace-section-title">Suggestions</h2>
         {canExpand && (
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            className={cn(
-              "hidden font-body text-[13px] font-medium tracking-[-0.003em] text-muted outline-none sm:inline-flex",
-              "transition-colors duration-200 hover:text-heading",
-              "focus-visible:text-heading",
-            )}
-          >
-            {showAll ? "show less" : "all suggestions"}
-            <span aria-hidden className="ml-1 text-muted">
-              {showAll ? "↑" : "→"}
-            </span>
+          <button type="button" onClick={() => setShowAll((value) => !value)}
+            className="workspace-button workspace-link workspace-quiet" aria-expanded={showAll}>
+            {showAll ? "Show less" : "Show all"}
           </button>
         )}
       </div>
-
-      {cards.length === 0 ? (
-        <div className="mt-6 flex items-center gap-4 border-y border-line/70 px-1.5 py-8">
-          <span
-            aria-hidden
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-card text-muted"
-          >
-            <Sparkles size={15} strokeWidth={1.5} />
-          </span>
-          <div>
-            <p className="font-body text-[15px] font-medium tracking-[-0.005em] text-heading">
-              Nothing to review — your archive is tidy.
-            </p>
-            <p className="mt-1 font-mono text-[12.5px] tracking-tight text-muted">
-              Arkive surfaces duplicates and stale files here as it notices them.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <motion.ul
-          initial={reduceMotion ? false : "hidden"}
-          animate="visible"
-          variants={wrapper}
-          className="mt-6 divide-y divide-line/70 border-y border-line/70"
-        >
+      <motion.ul initial={reduceMotion ? false : "hidden"} animate="visible" variants={wrapper}
+        className="workspace-panel divide-y divide-line">
           {visibleCards.map((c) => (
             <motion.li key={c.id} variants={row}>
               <CardButton card={c} />
             </motion.li>
           ))}
-        </motion.ul>
-      )}
+      </motion.ul>
     </section>
   );
 }
@@ -309,7 +262,7 @@ function CardButton({ card }: { card: AiCard }) {
       onClick={card.onClick}
       disabled={!interactive}
       className={cn(
-        "group flex w-full items-center gap-4 px-1.5 py-4 text-left outline-none",
+        "group flex w-full items-center gap-3 px-4 py-3 text-left outline-none",
         "transition-colors duration-200",
         interactive
           ? "hover:bg-card/60 focus-visible:bg-card/60"

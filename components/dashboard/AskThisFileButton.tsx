@@ -42,10 +42,7 @@ export function AskThisFileButton({ fileId, compact = false }: { fileId: string;
         aria-busy={busy}
         disabled={busy}
         onClick={openChat}
-        className={cn(
-          "inline-flex items-center gap-2 rounded-lg border border-accent-border bg-accent-subtle px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-on focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60",
-          compact ? "h-8 sm:px-3" : "min-h-9 px-3",
-        )}
+        className={cn("workspace-button", compact && "max-sm:w-11")}
       >
         {busy ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <MessageCircle size={15} aria-hidden />}
         <span className={cn(compact && "hidden sm:inline")}>{busy ? "Opening…" : "Ask this file"}</span>

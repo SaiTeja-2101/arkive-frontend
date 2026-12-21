@@ -11,7 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
 import { useTheme } from "next-themes";
-import { Moon, Sun, Search } from "lucide-react";
+import { Moon, Sun, Search, X, Archive, ChevronDown, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useIsMobile } from "@/lib/use-is-mobile";
@@ -23,15 +23,9 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 /* -------------------------------------------------------------------------- */
 function Wordmark() {
   return (
-    <span
-      aria-hidden
-      className="select-none font-heading text-[20px] leading-none"
-      style={{ fontFeatureSettings: '"ss01", "ss02"' }}
-    >
-      <span className="font-black tracking-[-0.025em] text-heading">ARK</span>
-      <span className="font-extralight tracking-[-0.012em] text-heading/55">
-        IVE
-      </span>
+    <span aria-hidden="true" className="flex items-center gap-2.5 text-[16px] font-bold tracking-tight text-heading">
+      <Archive size={21} strokeWidth={1.8} className="text-[var(--workspace-copper)]" />
+      Arkive
     </span>
   );
 }
@@ -167,15 +161,11 @@ const PRIMARY_NAV: NavItem[] = [
   { id: "search", label: "Search", icon: Search },
   { id: "ask", label: "Atlas", icon: IconAtlas, kbd: "J" },
   { id: "recent", label: "Recent", icon: IconClock },
-  // Collections badge is filled in from the live count at render time;
-  // see `collectionsBadge` prop usage below.
-  { id: "collections", label: "Collections", icon: IconCollections },
-  { id: "shared", label: "Shared", icon: IconShared },
 ];
 
-// Trash sits below a divider — separation between "primary surfaces" and
-// recovery-only views feels more archival than a flat six-item list.
 const SECONDARY_NAV: NavItem[] = [
+  { id: "collections", label: "Collections", icon: IconCollections },
+  { id: "shared", label: "Shared", icon: IconShared },
   { id: "trash", label: "Trash", icon: IconTrash },
 ];
 
@@ -197,26 +187,16 @@ function NavRow({
       onClick={onClick}
       title={collapsed ? item.label : undefined}
       aria-label={item.label}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex h-[38px] w-full items-center rounded-md outline-none",
-        "font-body text-[14.5px] font-medium tracking-[-0.005em]",
-        "transition-colors duration-200",
+        "workspace-nav-link group flex w-full items-center rounded-md text-[13px] font-medium transition-colors duration-150",
         active
-          ? "bg-card text-heading"
+          ? "bg-card font-semibold text-heading"
           : "text-fg hover:bg-card/70 hover:text-heading",
         "focus-visible:ring-2 focus-visible:ring-accent/40",
         collapsed ? "justify-center px-0" : "gap-3 px-3",
       )}
     >
-      {/* Active rail — sage edge mark, never a fill */}
-      {active && (
-        <motion.span
-          layoutId="sidebar-active-rail"
-          aria-hidden
-          className="absolute left-0 top-1/2 h-[18px] w-[2px] -translate-y-1/2 rounded-full bg-accent"
-          transition={{ duration: 0.25, ease: EASE }}
-        />
-      )}
       <Icon
         className={cn(
           "h-[17px] w-[17px] shrink-0 transition-colors duration-200",
@@ -297,8 +277,7 @@ function NewButton({
   const items = [
     {
       label: "Upload files",
-      detail: "PDFs, images, docs",
-      onSelect: () => filesInputRef.current?.click(),
+      detail: "Choose files from your device",
       kbd: "U",
       glyph: (
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
@@ -310,7 +289,6 @@ function NewButton({
     {
       label: "Upload folder",
       detail: "Keep the structure",
-      onSelect: () => folderInputRef.current?.click(),
       kbd: "F",
       glyph: (
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
@@ -322,7 +300,6 @@ function NewButton({
     {
       label: "Create collection",
       detail: "Group files by idea",
-      onSelect: onCreateCollection,
       kbd: "C",
       glyph: (
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
@@ -365,27 +342,20 @@ function NewButton({
         aria-expanded={open}
         whileTap={reduceMotion ? undefined : { scale: 0.985 }}
         transition={{ duration: 0.14, ease: EASE }}
-        className={cn(
-          "group flex h-10 w-full items-center gap-2.5 rounded-lg px-3 outline-none",
-          "border border-line bg-surface text-left",
-          "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_5%,transparent)_inset,0_1px_2px_rgba(0,0,0,0.08)]",
-          "transition-[border-color,background-color] duration-200",
-          "hover:border-line-strong hover:bg-card",
-          "focus-visible:ring-2 focus-visible:ring-accent/40",
-        )}
+        className="workspace-button group w-full"
       >
         <span
           aria-hidden
           className={cn(
-            "grid h-[22px] w-[22px] place-items-center rounded-md bg-accent text-accent-on",
-            "transition-transform duration-200 group-hover:rotate-90",
+            "grid h-[22px] w-[22px] place-items-center rounded-md bg-card text-muted",
+            "transition-colors duration-150 group-hover:text-heading",
           )}
         >
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
         </span>
-        <span className="flex-1 font-body text-[14px] font-medium tracking-[-0.005em] text-heading">
+        <span className="flex-1 text-left text-[13px] font-medium text-heading">
           New
         </span>
         <span
@@ -419,10 +389,12 @@ function NewButton({
                 role="menuitem"
                 onClick={() => {
                   setOpen(false);
-                  it.onSelect();
+                  if (it.kbd === "U") filesInputRef.current?.click();
+                  else if (it.kbd === "F") folderInputRef.current?.click();
+                  else onCreateCollection();
                 }}
                 className={cn(
-                  "group flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left outline-none",
+                  "workspace-nav-link group flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left",
                   "transition-colors duration-150",
                   "hover:bg-card focus-visible:bg-card",
                 )}
@@ -469,7 +441,6 @@ function StorageGauge({
   const reduceMotion = useReducedMotion();
   const pct =
     quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 0;
-  const freeBytes = Math.max(0, quotaBytes - usedBytes);
 
   // Compact "7.4 GB" style — sidebar real-estate is tight.
   const fmt = (b: number) => {
@@ -483,10 +454,10 @@ function StorageGauge({
   return (
     <div className="px-1.5 pb-1.5 pt-1">
       <div className="flex items-baseline justify-between">
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+        <span className="workspace-meta font-medium">
           Storage
         </span>
-        <span className="font-mono text-[12px] tabular-nums text-fg">
+        <span className="workspace-meta tabular-nums">
           {fmt(usedBytes)}
           <span className="text-muted"> / {quotaLabel}</span>
         </span>
@@ -501,13 +472,6 @@ function StorageGauge({
         />
       </div>
 
-      <p className="mt-3 font-body text-[13px] leading-[1.5] text-muted">
-        <span className="font-medium text-fg">{fmt(freeBytes)} free</span>
-        <span className="text-muted"> · </span>
-        <span className="font-serif italic text-accent">
-          {pct < 80 ? "plenty of room." : "getting cosy."}
-        </span>
-      </p>
     </div>
   );
 }
@@ -533,11 +497,7 @@ function ThemeToggle() {
       type="button"
       aria-label={`Switch to ${next} mode`}
       onClick={() => setTheme(next)}
-      className={cn(
-        "inline-flex h-7 w-7 items-center justify-center rounded-md outline-none",
-        "text-muted transition-colors duration-200",
-        "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
-      )}
+      className="workspace-button workspace-icon"
     >
       <AnimatePresence initial={false} mode="wait">
         {mounted ? (
@@ -559,75 +519,74 @@ function ThemeToggle() {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* User pill                                                                   */
-/* -------------------------------------------------------------------------- */
-function UserPill({ name, email }: { name: string; email: string }) {
+function AccountMenu({ name, email, compact }: { name: string; email: string; compact: boolean }) {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [failed, setFailed] = useState(false);
   const initial = (name || email || "?").trim().charAt(0).toUpperCase();
 
-  const handleSignOut = async () => {
-    if (signingOut) return;
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  async function signOut() {
     setSigningOut(true);
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
-  };
+    setFailed(false);
+    try {
+      const { error } = await createClient().auth.signOut();
+      if (error) throw error;
+      router.replace("/");
+      router.refresh();
+    } catch {
+      setFailed(true);
+      setSigningOut(false);
+    }
+  }
 
   return (
-    <div className="group flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors duration-200 hover:bg-card">
-      <span
-        aria-hidden
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-subtle font-heading text-[13px] font-semibold text-accent"
-      >
-        {initial}
-      </span>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="truncate font-body text-[13.5px] font-medium tracking-[-0.005em] text-heading">
-          {name}
-        </p>
-        <p className="truncate font-mono text-[11.5px] text-muted">{email}</p>
-      </div>
-      <div className="flex items-center gap-0.5">
-        <ThemeToggle />
-        <motion.button
-          type="button"
-          onClick={handleSignOut}
-          aria-label="Sign out"
-          whileTap={reduceMotion ? undefined : { scale: 0.92 }}
-          transition={{ duration: 0.15, ease: EASE }}
-          className={cn(
-            // Always visible (was hover-only) — sign-out shouldn't be hidden.
-            "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
-            "text-muted transition-[color,background-color] duration-200",
-            "hover:bg-card hover:text-heading",
-            "focus-visible:ring-2 focus-visible:ring-accent/40",
+    <div className={cn("flex items-center gap-1", compact && "flex-col")}>
+      <ThemeToggle />
+      <div ref={container} className="relative min-w-0 flex-1"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !open) return;
+          event.stopPropagation();
+          setOpen(false);
+          trigger.current?.focus();
+        }}>
+        <button ref={trigger} type="button" aria-label="Account menu" aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className={cn("workspace-button", compact ? "workspace-icon" : "workspace-quiet w-full")}>
+          <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-card text-[12px] font-semibold text-heading">
+            {initial}
+          </span>
+          {!compact && (
+            <>
+              <span title={name || email} className="min-w-0 flex-1 truncate text-left">{name || email}</span>
+              <ChevronDown size={14} className="text-muted" aria-hidden="true" />
+            </>
           )}
-        >
-          {signingOut ? (
-            <span
-              aria-hidden
-              className="block h-3 w-3 animate-spin rounded-full border border-line-strong border-t-accent"
-            />
-          ) : (
-            <svg
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4" />
-              <path d="M10 16l-4-4 4-4M6 12h11" />
-            </svg>
-          )}
-        </motion.button>
+        </button>
+        {open && (
+          <div className="workspace-panel absolute bottom-full left-0 z-40 mb-2 w-[min(236px,calc(100vw-64px))] p-2 shadow-lg">
+            <div className="border-b border-line px-2 pb-2 pt-1">
+              <p className="truncate font-semibold text-heading" title={name}>{name}</p>
+              <p className="workspace-meta truncate" title={email}>{email}</p>
+            </div>
+            <button type="button" disabled={signingOut} onClick={() => void signOut()}
+              className="workspace-button workspace-quiet mt-1 w-full">
+              <LogOut size={15} aria-hidden="true" /> {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+            {failed && <p className="workspace-meta px-2 pt-1" role="alert">Couldn’t sign out. Try again.</p>}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -636,7 +595,7 @@ function UserPill({ name, email }: { name: string; email: string }) {
 /* -------------------------------------------------------------------------- */
 /* Sidebar                                                                     */
 /* -------------------------------------------------------------------------- */
-export const SIDEBAR_WIDTH = 256;
+export const SIDEBAR_WIDTH = 224;
 export const SIDEBAR_WIDTH_COLLAPSED = 64;
 export const SIDEBAR_WIDTH_MOBILE = 280;
 
@@ -674,12 +633,28 @@ export function Sidebar({
   /** Real storage usage for the gauge. Falls back to an empty bar until loaded. */
   storage?: { usedBytes: number; quotaBytes: number };
 }) {
-  const reduceMotion = useReducedMotion();
   const isMobile = useIsMobile();
-  // On mobile (drawer mode) we never want icon-only content even if the user
-  // had the sidebar collapsed on desktop — the drawer is 280px wide and labels
-  // should be visible. `effectiveCollapsed` is what every render below uses.
   const effectiveCollapsed = isMobile ? false : collapsed;
+  const drawer = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const drawerOpen = isMobile && mobileOpen;
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const opener = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = overflow;
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [drawerOpen]);
+
+  function openSearch() {
+    onMobileClose?.();
+    onOpenPalette();
+  }
 
   // Wrap nav callback so taps in the mobile drawer auto-dismiss it.
   const handleNavigate = (id: string) => {
@@ -694,59 +669,74 @@ export function Sidebar({
         onClick={onMobileClose}
         aria-hidden
         className={cn(
-          "md:hidden fixed inset-0 z-40 bg-bg/60 backdrop-blur-sm",
-          "transition-opacity duration-250 ease-out",
+          "md:hidden fixed inset-0 z-40 bg-black/50",
+          "transition-opacity duration-150 ease-out",
           mobileOpen
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none",
         )}
       />
 
-      <motion.aside
-        initial={reduceMotion ? false : { opacity: 0, x: -8 }}
-        animate={{
-          opacity: 1,
-          x: 0,
-          width: effectiveCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH,
-        }}
-        transition={{
-          opacity: { duration: 0.5, ease: EASE },
-          x: { duration: 0.5, ease: EASE },
-          width: { duration: 0.32, ease: EASE },
+      <aside
+        ref={drawer}
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen || undefined}
+        aria-label={drawerOpen ? "Workspace menu" : undefined}
+        inert={isMobile && !mobileOpen}
+        onKeyDown={(event) => {
+          if (!drawerOpen) return;
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onMobileClose?.();
+          }
+          if (event.key !== "Tab") return;
+          const controls = Array.from(drawer.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]'
+          ) ?? []).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 &&
+            !element.classList.contains("sr-only"));
+          const first = controls.at(0);
+          const last = controls.at(-1);
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          }
+          if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
         }}
         className={cn(
-          // Desktop: fixed column always visible at z-30.
-          // Mobile: same fixed column but slides off-screen when drawer closed
-          //         and lifts to z-50 above the backdrop when open.
-          "fixed left-0 top-0 flex h-screen flex-col",
-          "border-r border-line bg-surface",
-          "md:z-30 md:flex",
-          mobileOpen ? "max-md:z-50" : "max-md:z-30",
-          "max-md:transition-transform max-md:duration-300 max-md:ease-out",
-          mobileOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full",
-          // Force expanded width on mobile (no icon-only mode in the drawer).
-          "max-md:!w-[280px]",
+          "fixed left-0 top-0 z-30 flex h-dvh flex-col border-r border-line bg-surface",
+          "transition-[width,translate] duration-150 ease-out max-md:w-[280px]",
+          effectiveCollapsed ? "md:w-16" : "md:w-56",
+          mobileOpen ? "max-md:z-50 max-md:translate-x-0" : "max-md:invisible max-md:-translate-x-full",
         )}
-        style={{ width: effectiveCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH }}
       >
       {/* Brand row + collapse toggle */}
       <div
         className={cn(
-          "flex h-[60px] items-center",
-          effectiveCollapsed ? "justify-center px-0" : "justify-between px-5",
+          "flex h-14 shrink-0 items-center",
+          effectiveCollapsed ? "justify-center gap-1 px-1" : "justify-between px-5",
         )}
       >
         {!effectiveCollapsed && (
           <button
             type="button"
-            onClick={() => onNavigate("home")}
+            onClick={() => handleNavigate("home")}
             aria-label="Arkive — home"
             className="inline-flex items-center rounded-md outline-none transition-opacity duration-200 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <Wordmark />
           </button>
         )}
-        {onToggleCollapse && (
+        {drawerOpen && (
+          <button ref={closeButton} type="button" onClick={onMobileClose}
+            className="workspace-button workspace-icon" aria-label="Close menu">
+            <X size={18} aria-hidden="true" />
+          </button>
+        )}
+        {effectiveCollapsed && <Archive size={20} aria-hidden="true" className="text-[var(--workspace-copper)]" />}
+        {onToggleCollapse && !isMobile && (
           <button
             type="button"
             onClick={onToggleCollapse}
@@ -787,12 +777,11 @@ export function Sidebar({
         {effectiveCollapsed ? (
           <button
             type="button"
-            onClick={onOpenPalette}
-            aria-label="Search files"
-            title="Search files (⌘K)"
+            onClick={openSearch}
+            aria-label="Quick search"
+            title="Quick search (Ctrl or Command + K)"
             className={cn(
-              "inline-grid h-10 w-10 place-items-center rounded-lg outline-none",
-              "border border-line bg-card/60",
+              "workspace-button workspace-icon",
               "transition-colors duration-200 hover:border-line-strong hover:bg-card",
               "focus-visible:ring-2 focus-visible:ring-accent/40",
             )}
@@ -802,26 +791,21 @@ export function Sidebar({
         ) : (
           <button
             type="button"
-            onClick={onOpenPalette}
+            onClick={openSearch}
+            aria-keyshortcuts="Control+K Meta+K"
             className={cn(
-              "group flex h-10 w-full items-center gap-2.5 rounded-lg px-3 outline-none",
-              "border border-line bg-card/60",
+              "workspace-button group w-full",
               "transition-colors duration-200 hover:border-line-strong hover:bg-card",
               "focus-visible:ring-2 focus-visible:ring-accent/40",
             )}
           >
             <Search size={15} strokeWidth={1.7} className="text-muted" />
-            <span className="flex-1 truncate text-left font-body text-[13.5px] tracking-[-0.003em] text-fg">
-              Search files
+            <span className="flex-1 truncate text-left text-[13px] text-fg">
+              Quick search
             </span>
-            <span className="inline-flex items-center gap-0.5">
-              <kbd className="rounded border border-line bg-surface px-1.5 py-px font-mono text-[10.5px] tracking-tight text-muted">
-                ⌘
-              </kbd>
-              <kbd className="rounded border border-line bg-surface px-1.5 py-px font-mono text-[10.5px] tracking-tight text-muted">
-                K
-              </kbd>
-            </span>
+            <kbd aria-hidden="true" className="shrink-0 whitespace-nowrap rounded border border-line bg-surface px-1.5 py-px text-[10px] font-medium text-muted">
+              Ctrl K
+            </kbd>
           </button>
         )}
 
@@ -849,9 +833,9 @@ export function Sidebar({
           </button>
         ) : (
           <NewButton
-            onPickFiles={onPickFiles}
-            onPickFolder={onPickFolder}
-            onCreateCollection={onCreateCollection}
+            onPickFiles={(files) => { onMobileClose?.(); onPickFiles(files); }}
+            onPickFolder={(files) => { onMobileClose?.(); onPickFolder(files); }}
+            onCreateCollection={() => { onMobileClose?.(); onCreateCollection(); }}
           />
         )}
       </div>
@@ -860,44 +844,24 @@ export function Sidebar({
           a hairline divider, then Trash as the only secondary item. */}
       <nav
         aria-label="Sidebar navigation"
-        className={cn(
-          "flex-1 overflow-y-auto pb-4",
-          effectiveCollapsed ? "px-2" : "px-2",
-        )}
+        className="flex-1 overflow-y-auto px-2 pb-4"
       >
-        <div className="flex flex-col gap-0.5">
-          {PRIMARY_NAV.map((item) => {
-            // Override the Collections / Recent badges with live counts when
-            // supplied by the shell; fall back to the static badge otherwise.
-            let renderItem = item;
-            if (item.id === "collections" && collectionsBadge !== undefined) {
-              renderItem = { ...item, badge: collectionsBadge };
-            } else if (item.id === "recent" && recentBadge !== undefined) {
-              renderItem = { ...item, badge: recentBadge };
-            }
-            return (
+        {[PRIMARY_NAV, SECONDARY_NAV].map((group, index) => (
+          <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-3 border-t border-line pt-3")}>
+            {group.map((item) => (
               <NavRow
                 key={item.id}
-                item={renderItem}
+                item={{
+                  ...item,
+                  badge: item.id === "collections" ? collectionsBadge : item.id === "recent" ? recentBadge : item.badge,
+                }}
                 active={active === item.id}
                 collapsed={effectiveCollapsed}
                 onClick={() => handleNavigate(item.id)}
               />
-            );
-          })}
-        </div>
-        <div aria-hidden className="my-3 mx-3 h-px bg-line/60" />
-        <div className="flex flex-col gap-0.5">
-          {SECONDARY_NAV.map((item) => (
-            <NavRow
-              key={item.id}
-              item={item}
-              active={active === item.id}
-              collapsed={effectiveCollapsed}
-              onClick={() => handleNavigate(item.id)}
-            />
-          ))}
-        </div>
+            ))}
+          </div>
+        ))}
       </nav>
 
       {/* Footer — storage gauge → settings → user pill */}
@@ -923,24 +887,9 @@ export function Sidebar({
           />
         </div>
 
-        {!effectiveCollapsed && (
-          <div className="mt-1 -mx-1">
-            <UserPill name={user.name} email={user.email} />
-          </div>
-        )}
-        {effectiveCollapsed && (
-          <div className="mt-1 grid place-items-center">
-            <span
-              aria-hidden
-              className="grid h-8 w-8 place-items-center rounded-full bg-accent-subtle font-heading text-[13px] font-semibold text-accent"
-              title={user.name}
-            >
-              {(user.name || user.email || "?").trim().charAt(0).toUpperCase()}
-            </span>
-          </div>
-        )}
+        <AccountMenu name={user.name} email={user.email} compact={effectiveCollapsed} />
       </div>
-    </motion.aside>
+    </aside>
     </>
   );
 }

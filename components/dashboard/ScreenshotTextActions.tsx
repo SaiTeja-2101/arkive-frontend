@@ -9,7 +9,7 @@ type Evidence = {
   imageState: "ready" | "empty" | "unsupported" | "processing" | "unavailable" | "missing";
 };
 
-const actionClass = "inline-flex min-h-9 items-center gap-2 rounded-lg border border-line-strong px-2.5 text-sm font-medium text-heading hover:bg-card focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
+const actionClass = "workspace-button";
 
 export function ScreenshotTextActions({ fileId }: { fileId: string }) {
   const [evidence, setEvidence] = useState<Evidence | null>(null);
@@ -65,13 +65,13 @@ export function ScreenshotTextActions({ fileId }: { fileId: string }) {
   if (evidence?.imageState === "unsupported") return null;
   const text = evidence?.transcript;
   return (
-    <div className="mt-3 space-y-2">
+    <div className={showText || notice ? "min-w-0 basis-full space-y-2" : "min-w-0"}>
       {text ? (
         <button type="button" className={actionClass} onClick={() => void copy(text)}>
           <Clipboard size={15} aria-hidden /> Copy screenshot text
         </button>
       ) : evidence?.imageState === "processing" ? (
-        <span className="text-sm text-fg" role="status">Reading image text…</span>
+        <span className="workspace-meta" role="status">Reading image text…</span>
       ) : evidence?.imageState === "empty" ? (
         <span className="text-sm text-fg">No readable text found.</span>
       ) : evidence ? (
@@ -82,7 +82,7 @@ export function ScreenshotTextActions({ fileId }: { fileId: string }) {
         <button type="button" className={actionClass} onClick={() => { setNotice(""); setAttempt((value) => value + 1); }}>Retry</button>
       )}
       {notice && <p className="text-sm text-fg" role="status">{notice}</p>}
-      {showText && text && <textarea className="max-h-44 min-h-24 w-full rounded-lg border border-line bg-bg p-2 text-sm text-heading"
+      {showText && text && <textarea className="workspace-text-input max-h-40 min-h-20 w-full py-2 text-sm text-heading"
         readOnly aria-label="Screenshot transcript" value={text} onFocus={(event) => event.currentTarget.select()} />}
     </div>
   );

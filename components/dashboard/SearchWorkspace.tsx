@@ -20,7 +20,6 @@ type SearchResponse = {
   results: BackendSearchResult[] | null;
 };
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const PREVIEW_HISTORY_KEY = "arkiveSearchBeforePreview";
 
 function fileRowId(id: string) {
@@ -141,93 +140,87 @@ export function SearchWorkspace() {
 
   return (
     <section aria-labelledby="search-title">
-      <div className="mb-5 flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent-border bg-accent-subtle text-accent">
-          <Search size={19} aria-hidden="true" />
-        </span>
-        <h1 id="search-title" className="font-heading text-[28px] font-semibold tracking-[-0.04em] text-heading sm:text-[32px]">Search files</h1>
-      </div>
-
-      <form role="search" className="flex max-w-4xl items-center gap-2 rounded-xl border border-line-strong bg-surface px-2 py-2 shadow-sm focus-within:border-accent sm:gap-3 sm:pl-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const q = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-          applyFilters({ ...filters, q });
-        }}
-      >
-        <Search size={18} className="ml-1 hidden shrink-0 text-fg/65 sm:block" aria-hidden="true" />
-        <input
-          key={q}
-          ref={inputRef}
-          type="search"
-          name="q"
-          aria-label="Search files and contents"
-          defaultValue={q}
-          placeholder="Search files and contents"
-          maxLength={SEARCH_QUERY_LIMIT}
-          className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-base text-heading outline-none placeholder:text-fg/65 sm:px-0"
-        />
-        <button type="submit" className={cn("min-h-10 shrink-0 rounded-lg bg-accent px-3.5 text-sm font-semibold text-accent-on hover:bg-accent-hover", FOCUS)}>
-          Search
-        </button>
-      </form>
-
-      <div role="group" aria-label="Search filters" className="mb-5 mt-3 flex flex-wrap items-center gap-2.5">
-        <SearchFilterMenu label="File type" icon={File} value={filters.type ?? ""}
-          groups={[
-            { options: [{ value: "", label: "All file types" }] },
-            { label: "File types", options: Object.entries(SEARCH_TYPES).map(([value, label]) => ({ value, label })) },
-          ]}
-          onChange={(value) => applyFilters({ ...filters, type: parseSearchType(value) })}
-        />
-        <SearchFilterMenu label="Collection" icon={Folder} value={filters.collection ?? ""}
-          groups={[
-            { options: [{ value: "", label: "All collections" }, ...(missingCollection ? [{ value: filters.collection!, label: "Unavailable collection" }] : [])] },
-            ...(["manual", "auto"] as const).map((kind) => ({
-              label: kind === "manual" ? "Manual collections" : "Automatic collections",
-              options: collectionOptions.filter((collection) => collection.kind === kind)
-                .map((collection) => ({ value: collection.id, label: collection.name, count: collection.count })),
-            })),
-          ]}
-          onChange={(value) => applyFilters({ ...filters, collection: parseSearchId(value) })}
-        />
-        <SearchFilterMenu label="Uploaded date" icon={CalendarDays} value={dateFilter ?? ""}
-          groups={[{ options: [{ value: "", label: "Any time" },
-            ...Object.entries(UPLOAD_WINDOWS).map(([value, label]) => ({ value, label }))] }]}
-          onChange={(value) => applyFilters({ ...filters, uploaded: parseUploadWindow(value) })}
-        />
-        {filterCount > 0 && (
-          <button type="button" onClick={() => applyFilters({ q })} className={cn("inline-flex h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-fg hover:text-heading", FOCUS)}>
-            <X size={14} aria-hidden="true" /> Clear filters
-          </button>
-        )}
-        <SavedViews
-          filters={filters}
-          canSave={searching && !missingCollection}
-          collectionName={collectionOptions.find(({ id }) => id === filters.collection)?.name}
-          onOpen={(saved) => {
-            if (searchHref(saved) !== baseHref) applyFilters(saved);
-            else if (previewId) closePreview();
-            else setAttempt((value) => value + 1);
+      <h1 id="search-title" className="workspace-title mb-4">Search files</h1>
+      <div className="workspace-search-toolbar mb-4">
+        <form role="search" className="flex min-w-0 items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const q = String(new FormData(event.currentTarget).get("q") ?? "").trim();
+            applyFilters({ ...filters, q });
           }}
-        />
+        >
+          <div className="workspace-input-shell min-w-0 flex-1">
+            <Search size={16} className="shrink-0" aria-hidden="true" />
+            <input
+              key={q}
+              ref={inputRef}
+              type="search"
+              name="q"
+              aria-label="Search files and contents"
+              defaultValue={q}
+              placeholder="Search files and contents"
+              maxLength={SEARCH_QUERY_LIMIT}
+            />
+          </div>
+          <button type="submit" className="workspace-button workspace-primary">Search</button>
+        </form>
+        <div role="group" aria-label="Search filters and saved views" className="flex min-w-0 flex-wrap items-center gap-2">
+          <SearchFilterMenu label="File type" icon={File} value={filters.type ?? ""}
+            groups={[
+              { options: [{ value: "", label: "All file types" }] },
+              { label: "File types", options: Object.entries(SEARCH_TYPES).map(([value, label]) => ({ value, label })) },
+            ]}
+            onChange={(value) => applyFilters({ ...filters, type: parseSearchType(value) })}
+          />
+          <SearchFilterMenu label="Collection" icon={Folder} value={filters.collection ?? ""}
+            groups={[
+              { options: [{ value: "", label: "All collections" }, ...(missingCollection ? [{ value: filters.collection!, label: "Unavailable collection" }] : [])] },
+              ...(["manual", "auto"] as const).map((kind) => ({
+                label: kind === "manual" ? "Manual collections" : "Automatic collections",
+                options: collectionOptions.filter((collection) => collection.kind === kind)
+                  .map((collection) => ({ value: collection.id, label: collection.name, count: collection.count })),
+              })),
+            ]}
+            onChange={(value) => applyFilters({ ...filters, collection: parseSearchId(value) })}
+          />
+          <SearchFilterMenu label="Uploaded date" icon={CalendarDays} value={dateFilter ?? ""}
+            groups={[{ options: [{ value: "", label: "Uploaded date" },
+              ...Object.entries(UPLOAD_WINDOWS).map(([value, label]) => ({ value, label }))] }]}
+            onChange={(value) => applyFilters({ ...filters, uploaded: parseUploadWindow(value) })}
+          />
+          {filterCount > 0 && (
+            <button type="button" onClick={() => applyFilters({ q })} className="workspace-button workspace-quiet">
+              <X size={14} aria-hidden="true" /> Clear filters
+            </button>
+          )}
+          <SavedViews
+            filters={filters}
+            canSave={searching && !missingCollection}
+            collectionName={collectionOptions.find(({ id }) => id === filters.collection)?.name}
+            onOpen={(saved) => {
+              if (searchHref(saved) !== baseHref) applyFilters(saved);
+              else if (previewId) closePreview();
+              else setAttempt((value) => value + 1);
+            }}
+          />
+        </div>
       </div>
 
       <div className={cn(
         "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4",
-        previewId && "lg:grid-cols-[minmax(14rem,0.7fr)_minmax(0,1.65fr)]",
+        previewId && "lg:grid-cols-[minmax(0,38fr)_minmax(0,62fr)]",
       )}>
-        <section aria-labelledby="search-results-title" className="min-w-0 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-sm">
-          <header className="flex h-12 items-center justify-between gap-2 border-b border-line bg-card/45 px-3.5 sm:px-4">
+        <section aria-labelledby="search-results-title" className="workspace-panel overflow-hidden">
+          <header className="flex h-[42px] items-center justify-between gap-2 border-b border-line px-4">
             <h2 id="search-results-title" className="shrink-0 text-sm font-semibold text-heading">Results</h2>
-            <span aria-live="polite" className="min-w-0 truncate text-xs font-medium tabular-nums text-fg/75">
+            <span aria-live="polite" className="workspace-meta min-w-0 truncate tabular-nums">
               {loading ? "Searching…" : current && !failed && (
                 results.length === SEARCH_RESULT_LIMIT ? "50 results shown" :
                   results.length + (q ? results.length === 1 ? " match" : " matches" : results.length === 1 ? " file" : " files")
               )}
             </span>
           </header>
-          <div key={requestKey} data-search-results-scroll aria-busy={loading} className="h-[max(21rem,calc(100dvh-22rem))] overflow-y-auto overscroll-contain">
+          <div key={requestKey} data-search-results-scroll aria-busy={loading} className="workspace-search-results overflow-y-auto overscroll-contain">
             {loading ? (
               <div aria-hidden="true" className="divide-y divide-line">
                 {[0, 1, 2, 3].map((row) => (
@@ -242,7 +235,7 @@ export function SearchWorkspace() {
               </div>
             ) : failed ? (
               <SearchMessage title="Search couldn’t load" description="Check your connection and try again.">
-                <button type="button" className={cn("rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-heading hover:bg-card", FOCUS)}
+                <button type="button" className="workspace-button"
                   onClick={() => setAttempt((value) => value + 1)}>Retry search</button>
               </SearchMessage>
             ) : !searching ? (
@@ -269,10 +262,10 @@ export function SearchWorkspace() {
 
 function SearchMessage({ title, description, children }: { title: string; description: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto grid h-full max-w-xs content-center justify-items-center gap-2 px-5 text-center">
-      <FileSearch size={23} className="mb-2 text-accent" aria-hidden="true" />
+    <div className="mx-auto grid h-full min-h-[270px] max-w-xs content-center justify-items-center gap-2 px-5 text-center">
+      <FileSearch size={23} className="mb-1 text-muted" aria-hidden="true" />
       <h3 className="font-heading text-base font-semibold text-heading">{title}</h3>
-      <p className="text-sm leading-relaxed text-fg/80">{description}</p>
+      <p className="text-sm text-muted">{description}</p>
       {children}
     </div>
   );
@@ -284,21 +277,21 @@ function SearchRow({ file, selected, onOpen }: { file: BackendSearchResult; sele
   const extension = /\.([a-z\d]{1,8})$/i.exec(file.name)?.[1].toUpperCase();
   return (
     <button id={fileRowId(file.id)} type="button" aria-label={"Preview " + file.name} aria-current={selected || undefined} onClick={onOpen}
-      className={cn("group flex h-[84px] w-full min-w-0 items-center gap-3 border-l-2 border-transparent px-3.5 text-left transition-colors hover:bg-card/65 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-4",
-        selected && "border-l-accent bg-accent-subtle hover:bg-accent-subtle")}>
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-card/65 text-accent">
+      className={cn("workspace-result-row group flex min-h-[72px] w-full min-w-0 items-start gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-card",
+        selected && "bg-card")}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-muted">
         <Icon size={18} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-heading" title={file.name}>{file.name}</span>
         {file.snippet && (
-          <span className="mt-0.5 block max-w-[65ch] truncate text-xs leading-5 text-fg/85">
+          <span className="mt-1 line-clamp-2 max-w-[82ch] text-[13px] leading-[18px] text-muted">
             <SearchExcerpt snippet={file.snippet} />
           </span>
         )}
-        <span className="block truncate font-mono text-[11px] leading-4 text-fg/70">{extension ?? "File"} · {formatBytes(file.size)}</span>
+        <span className="workspace-meta mt-1 block truncate">{extension ?? "File"} · {formatBytes(file.size)}</span>
       </span>
-      <ArrowUpRight size={16} className="shrink-0 text-fg/65 transition-colors group-hover:text-accent" aria-hidden="true" />
+      <ArrowUpRight size={16} className="mt-1 shrink-0 text-muted transition-colors duration-150 group-hover:text-heading" aria-hidden="true" />
     </button>
   );
 }

@@ -35,7 +35,7 @@ export type ChatSummary = {
 /* AskShell — outer chrome for /dashboard/ask/*                                */
 /*                                                                             */
 /* Three columns:                                                              */
-/*   [ Sidebar 256 ]  [ ChatHistoryPane 300 ]  [ children — flex ]             */
+/*   [ Sidebar 224 ]  [ ChatHistoryPane 300 ]  [ children — flex ]             */
 /*                                                                             */
 /* Sidebar's "+ New" + palette + non-ask nav clicks route back to /dashboard   */
 /* so the experience stays consistent without duplicating upload state here.   */
@@ -81,7 +81,7 @@ export function AskShell({
   // Sidebar's pick callbacks supply a File[]; we ignore them and just route
   // home — uploads from /ask aren't supported in this revision.
   const goHomeIgnoreFiles = useCallback(
-    (_files: File[]) => router.push("/dashboard"),
+    () => router.push("/dashboard"),
     [router],
   );
 
@@ -106,7 +106,7 @@ export function AskShell({
         <Sidebar
           active="ask"
           onNavigate={onNavigate}
-          onOpenPalette={goHome}
+          onOpenPalette={() => router.push("/dashboard/search")}
           onPickFiles={goHomeIgnoreFiles}
           onPickFolder={goHomeIgnoreFiles}
           onCreateCollection={goHome}
@@ -120,8 +120,8 @@ export function AskShell({
 
         <div
           className={cn(
-            "flex transition-[margin-left] duration-300 ease-out",
-            sidebarCollapsed ? "md:ml-[64px]" : "md:ml-[256px]",
+            "flex transition-[margin-left] duration-150 ease-out",
+            sidebarCollapsed ? "md:ml-[64px]" : "md:ml-[224px]",
           )}
         >
           <ChatHistoryPane

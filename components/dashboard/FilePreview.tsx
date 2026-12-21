@@ -117,7 +117,7 @@ function FilePreviewContent({ file }: { file: BackendFile }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={url} alt={name} referrerPolicy="no-referrer" onError={browserPreviewError}
-          className="max-h-[68dvh] w-auto max-w-full rounded-sm object-contain shadow-[0_24px_60px_-30px_rgba(0,0,0,0.65)]"
+          className="workspace-preview-image max-h-[68dvh] w-auto max-w-full rounded-sm object-contain shadow-[0_24px_60px_-30px_rgba(0,0,0,0.65)]"
         />
       </div>
     );

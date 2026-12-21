@@ -58,7 +58,7 @@ function KindTile({ kind }: { kind: FileKind }) {
 /* -------------------------------------------------------------------------- */
 function ProcessingBadge({ step }: { step: ProcessingStep }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       <span
         aria-hidden
         className="relative h-1.5 w-1.5"
@@ -76,7 +76,7 @@ function ProcessingBadge({ step }: { step: ProcessingStep }) {
 /* -------------------------------------------------------------------------- */
 /* Single upload row                                                           */
 /* -------------------------------------------------------------------------- */
-function UploadRow({ job, onCancel, onRetry, onReplace }: {
+export function UploadRow({ job, onCancel, onRetry, onReplace }: {
   job: UploadJob;
   onCancel: (id: string) => void;
   onRetry: (id: string) => void;
@@ -99,7 +99,7 @@ function UploadRow({ job, onCancel, onRetry, onReplace }: {
       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-      transition={{ duration: 0.32, ease: EASE }}
+      transition={{ duration: 0.15, ease: EASE }}
       layout
       className="group relative flex items-center gap-3.5 rounded-lg px-2 py-2.5 transition-colors duration-200 hover:bg-card/55"
     >
@@ -107,10 +107,10 @@ function UploadRow({ job, onCancel, onRetry, onReplace }: {
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="truncate font-mono text-[13.5px] tracking-[-0.002em] text-heading">
+          <span className="truncate text-sm font-medium text-heading">
             {job.name}
           </span>
-          <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-muted">
+          <span className="shrink-0 workspace-meta tabular-nums">
             {job.size}
           </span>
         </div>
@@ -166,7 +166,7 @@ function UploadRow({ job, onCancel, onRetry, onReplace }: {
           )}
           <button type="button"
             onClick={() => job.needsFile ? replacementInput.current?.click() : onRetry(job.id)}
-            className="shrink-0 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-accent hover:bg-card focus-visible:ring-2 focus-visible:ring-accent/40"
+            className="workspace-button shrink-0"
           >
             {job.needsFile ? "Choose file" : job.stage === "paused" ? "Resume upload" : "Retry"}
           </button>
@@ -177,12 +177,7 @@ function UploadRow({ job, onCancel, onRetry, onReplace }: {
           type="button"
           onClick={() => onCancel(job.id)}
           aria-label={isUploading ? "Cancel upload" : "Dismiss upload status"}
-          className={cn(
-            "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
-            "text-muted transition-[opacity,color,background-color] duration-200 sm:opacity-0",
-            "group-hover:opacity-100 hover:bg-card hover:text-heading",
-            "focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/40",
-          )}
+          className="workspace-button workspace-icon"
         >
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
             <path d="M6 6l12 12M18 6L6 18" />
@@ -308,11 +303,11 @@ export function UploadSheet({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE }}
             onClick={onClose}
-            className="absolute inset-0 bg-bg/70 backdrop-blur-md"
+            className="absolute inset-0 bg-black/55"
           />
 
           {/* Centered panel */}
-          <div className="absolute inset-0 grid place-items-center px-4 pb-6 pt-[10vh]">
+          <div className="absolute inset-0 grid place-items-center p-4">
             <motion.div
               key="panel"
               role="dialog"
@@ -321,13 +316,13 @@ export function UploadSheet({
               initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.99 }}
-              transition={{ duration: 0.26, ease: EASE }}
+              transition={{ duration: 0.16, ease: EASE }}
               onDragEnter={handleDragEnter}
               onDragLeave={handleDragLeave}
               onDragOver={handleDragOver}
               onDrop={handleDrop}
               className={cn(
-                "relative flex max-h-[78vh] w-[92%] max-w-[640px] flex-col overflow-hidden rounded-2xl",
+                "relative flex max-h-[86dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-lg",
                 "border bg-surface",
                 "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_28px_60px_-22px_rgba(0,0,0,0.55),0_60px_120px_-30px_rgba(0,0,0,0.6)]",
                 "transition-[border-color,box-shadow] duration-200",
@@ -382,18 +377,18 @@ export function UploadSheet({
               />
 
               {/* Header */}
-              <div className="flex items-start justify-between gap-4 border-b border-line/80 px-6 py-5">
+              <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-5">
                 <div>
                   <h2
                     id={titleId}
-                    className="font-heading text-[19px] font-semibold tracking-[-0.018em] text-heading"
+                    className="workspace-section-title"
                   >
                     Upload to Arkive
                   </h2>
                   <p className="mt-1 font-body text-[13.5px] text-muted">
                     Drop files here or choose files or a folder below.
                   </p>
-                  <Link href="/dashboard/review-uploads" onClick={onClose} className="mt-3 inline-flex items-center gap-1.5 rounded text-xs font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
+                  <Link href="/dashboard/review-uploads" onClick={onClose} className="workspace-link mt-2 inline-flex items-center gap-1.5 rounded text-[13px] font-medium">
                     Review uploads <ArrowUpRight size={13} aria-hidden="true" />
                   </Link>
                 </div>
@@ -401,11 +396,7 @@ export function UploadSheet({
                   type="button"
                   onClick={onClose}
                   aria-label="Close"
-                  className={cn(
-                    "inline-grid h-8 w-8 place-items-center rounded-md outline-none",
-                    "text-muted transition-colors duration-200",
-                    "hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
-                  )}
+                  className="workspace-button workspace-icon"
                 >
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
                     <path d="M6 6l12 12M18 6L6 18" />
@@ -432,8 +423,8 @@ export function UploadSheet({
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-between gap-3 border-t border-line/80 bg-bg/60 px-5 py-3.5">
-                <p className="font-mono text-[11.5px] tracking-tight text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-4 py-3">
+                <p className="workspace-meta">
                   {totals.total > 0 ? (
                     <>
                       <span className="text-fg">
@@ -451,12 +442,7 @@ export function UploadSheet({
                     <button
                       type="button"
                       onClick={onClearCompleted}
-                      className={cn(
-                        "inline-flex h-8 items-center rounded-full px-3 outline-none",
-                        "font-body text-[12.5px] font-medium text-muted",
-                        "transition-colors duration-200 hover:text-heading",
-                        "focus-visible:ring-2 focus-visible:ring-accent/40",
-                      )}
+                      className="workspace-button workspace-quiet"
                     >
                       Clear done
                     </button>
@@ -464,26 +450,14 @@ export function UploadSheet({
                   <button
                     type="button"
                     onClick={() => folderInputRef.current?.click()}
-                    className={cn(
-                      "inline-flex h-8 items-center rounded-full px-3 outline-none",
-                      "border border-line bg-card/60",
-                      "font-body text-[12.5px] font-medium text-fg",
-                      "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-                      "focus-visible:ring-2 focus-visible:ring-accent/40",
-                    )}
+                    className="workspace-button"
                   >
                     Browse folder
                   </button>
                   <button
                     type="button"
                     onClick={() => filesInputRef.current?.click()}
-                    className={cn(
-                      "inline-flex h-8 items-center rounded-full bg-accent px-3.5 outline-none",
-                      "font-body text-[12.5px] font-medium text-accent-on",
-                      "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)]",
-                      "transition-colors duration-200 hover:bg-accent-hover",
-                      "focus-visible:ring-2 focus-visible:ring-accent/50",
-                    )}
+                    className="workspace-button workspace-primary"
                   >
                     Browse files
                   </button>
@@ -508,49 +482,12 @@ function EmptyState({
   onPickFolder: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center px-6 py-12 text-center">
-      {/* Stacked-document glyph */}
-      <span aria-hidden className="relative h-14 w-14">
-        <span className="absolute inset-x-2 top-1 h-12 rounded-md border border-line bg-card/60" />
-        <span className="absolute inset-x-1 top-2.5 h-12 rounded-md border border-line bg-card/85" />
-        <span className="absolute inset-0 top-4 grid place-items-center rounded-md border border-line bg-surface text-muted shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_4px_12px_-6px_rgba(0,0,0,0.4)]">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 16V4M7 9l5-5 5 5" />
-          </svg>
-        </span>
-      </span>
-
-      <p className="mt-7 font-heading text-[17px] font-semibold tracking-[-0.012em] text-heading">
-        Drop files anywhere on this panel
-      </p>
-
-      <div className="mt-6 inline-flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onPickFiles}
-          className={cn(
-            "inline-flex h-9 items-center rounded-full bg-accent px-4 outline-none",
-            "font-body text-[13.5px] font-medium text-accent-on",
-            "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)]",
-            "transition-colors duration-200 hover:bg-accent-hover",
-            "focus-visible:ring-2 focus-visible:ring-accent/50",
-          )}
-        >
-          Choose files
-        </button>
-        <button
-          type="button"
-          onClick={onPickFolder}
-          className={cn(
-            "inline-flex h-9 items-center rounded-full px-3.5 outline-none",
-            "border border-line bg-card/50",
-            "font-body text-[13.5px] font-medium text-fg",
-            "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-            "focus-visible:ring-2 focus-visible:ring-accent/40",
-          )}
-        >
-          Choose folder
-        </button>
+    <div className="rounded-lg border border-dashed border-line-strong px-4 py-8 text-center">
+      <p className="font-semibold text-heading">Drop files to upload</p>
+      <p className="workspace-meta mt-1">Choose files or a folder to start.</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <button type="button" onClick={onPickFolder} className="workspace-button">Choose folder</button>
+        <button type="button" onClick={onPickFiles} className="workspace-button workspace-primary">Choose files</button>
       </div>
     </div>
   );
