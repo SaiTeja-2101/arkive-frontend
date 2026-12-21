@@ -3,6 +3,7 @@
 import { useEffect, useState, Fragment } from "react";
 import { Check, ChevronDown, Copy, Download, Globe2, Link2Off } from "lucide-react";
 import { listShareLinks, revokeShareLink, type ShareLink } from "@/lib/api";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import type { FileItem } from "./data";
 import { FileGlyph } from "./FileGlyph";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -17,6 +18,9 @@ export function SharedFiles({ files, onOpenFile, onDownloadFile, onRefresh }: {
   onDownloadFile: (file: FileItem) => void;
   onRefresh: () => void;
 }) {
+  // Match the two columns hidden at narrow widths. A four-column detail
+  // cell would force the browser to reserve space for two invisible columns.
+  const compact = useIsMobile(1000);
   const [expanded, setExpanded] = useState<string>();
   return (
     <div className="workspace-panel mt-6">
@@ -34,12 +38,12 @@ export function SharedFiles({ files, onOpenFile, onDownloadFile, onRefresh }: {
               <Fragment key={file.id}>
                 <tr className="sharing-row" data-open={open}>
                   <td>
-                    <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left"
+                    <button type="button" className="flex min-h-11 w-full items-center gap-2 text-left sm:gap-3"
                       aria-label={"Open " + file.name} onClick={() => onOpenFile(file)}>
                       <FileGlyph name={file.name} mime={file.mime} thumbUrl={file.thumbUrl} size={30} />
                       <span className="min-w-0">
                         <span className="block truncate font-medium" title={file.name}>{file.name}</span>
-                        <span className="workspace-meta">{file.size}<span className="sharing-mobile"> · Active link</span></span>
+                        <span className="workspace-meta block truncate">{file.size}<span className="sharing-mobile"> · Active</span></span>
                       </span>
                     </button>
                   </td>
@@ -50,13 +54,13 @@ export function SharedFiles({ files, onOpenFile, onDownloadFile, onRefresh }: {
                       className="workspace-button workspace-icon sharing-download" onClick={() => onDownloadFile(file)}>
                       <Download size={16} />
                     </button>
-                    <button type="button" aria-expanded={open} className="workspace-button sharing-manage"
+                    <button type="button" aria-expanded={open} title={"Manage links for " + file.name} className="workspace-button sharing-manage"
                       onClick={() => setExpanded(open ? undefined : file.id)}>
                       Manage <ChevronDown aria-hidden size={14} className={open ? "rotate-180" : ""} />
                     </button>
                   </div></td>
                 </tr>
-                {open && <tr><td colSpan={4} className="bg-bg"><LinkDetails file={file} onRefresh={onRefresh} /></td></tr>}
+                {open && <tr><td colSpan={compact ? 2 : 4} className="bg-bg"><LinkDetails file={file} onRefresh={onRefresh} /></td></tr>}
               </Fragment>
             );
           })}
@@ -117,7 +121,7 @@ function LinkDetails({ file, onRefresh }: { file: FileItem; onRefresh: () => voi
         <div key={link.id} className="flex flex-wrap items-end gap-2 py-2">
           <label className="min-w-0 flex-[1_1_260px]">
             <span className="workspace-meta mb-1.5 block">Created {dateLabel(link.createdAt)} · {link.expiresAt ? "Expires " + dateLabel(link.expiresAt) : "No expiry"}</span>
-            <input readOnly className="workspace-text-input w-full" value={link.url} onFocus={event => event.target.select()} />
+            <input readOnly className="workspace-text-input w-full text-[13px]" value={link.url} onFocus={event => event.target.select()} />
           </label>
           <button type="button" onClick={() => void copy(link)} className="workspace-button">
             {copied === link.id ? <Check size={14}/> : <Copy size={14}/>}{copied === link.id ? "Copied" : "Copy link"}

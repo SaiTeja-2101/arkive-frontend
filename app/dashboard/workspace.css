@@ -449,6 +449,7 @@
 
 .folder-mark[data-placeholder] { color: var(--line-strong); --accent: var(--line); opacity: .58; }
 .workspace-search-results:has(> .search-start) { height: auto; min-height: 0; }
+.search-start { padding-block: 36px; }
 @container (max-width: 600px) {
   .search-start nav { gap: 6px; }
   .search-start .workspace-button { padding-inline: 8px; }
@@ -549,6 +550,8 @@
 @media (max-width: 640px) {
   .sharing-table :is(th, td) { padding: 10px; }
   .sharing-table th:last-child { width: 114px; }
+  .sharing-table .sharing-row td:first-child { padding-right: 0; }
+  .sharing-table .sharing-row td:first-child .workspace-meta { font-size: 11px; }
   .sharing-table .sharing-download { display: none; }
   .sharing-table .sharing-manage { padding-inline: 9px; }
   .trash-actions { width: 100%; justify-content: flex-end; }

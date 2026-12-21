@@ -113,12 +113,12 @@ function groupActivity(files: FileItem[], now: number) {
   today.setHours(0, 0, 0, 0);
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
-  const startOfWeek = new Date(today);
-  startOfWeek.setDate(today.getDate() - 8);
+  const previousSeven = new Date(yesterday);
+  previousSeven.setDate(yesterday.getDate() - 7);
   const groups = [
     { title: "Today", start: +today, items: [] as FileItem[] },
     { title: "Yesterday", start: +yesterday, items: [] as FileItem[] },
-    { title: "Previous 7 days", start: +startOfWeek, items: [] as FileItem[] },
+    { title: "Previous 7 days", start: +previousSeven, items: [] as FileItem[] },
     { title: "Earlier", start: -Infinity, items: [] as FileItem[] },
   ];
   for (const file of files) {
@@ -338,7 +338,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
       </p>
 
       {error && (
-        <p className="mt-4 rounded-lg border border-line bg-card px-3 py-2 font-mono text-[12.5px] text-fg">
+        <p role="alert" className="mt-4 rounded-lg border border-line bg-card px-3 py-2 text-sm">
           {error}
         </p>
       )}
@@ -536,47 +536,16 @@ export function CollectionsGridView({
     return () => { live = false; };
   }, [filesVersion, collectionsVersion, hasContents]);
 
-  // Manual roots (the user's own folders, shown whether empty or not) +
-  // ALL eight AI auto-categories. Empty/never-used categories render as
-  // non-clickable "no files yet" placeholders, mirroring the Home grid, so the
-  // full set is always visible. Subfolders (manual with a parent) live inside
-  // their folder, not here.
-  const shown = useMemo(() => {
-    const folders = collections
-      .filter((c) => c.kind === "manual" && !c.parentId)
+  // Subfolders stay inside their parent. Unused automatic categories
+  // are listed separately, without creating fictional collection IDs.
+  const { manual, automatic, unused } = useMemo(() => {
+    const manual = collections.filter(c => c.kind === "manual" && !c.parentId)
       .sort((a, b) => a.name.localeCompare(b.name));
-
-    const realAuto = new Map(
-      collections.filter((c) => c.kind === "auto").map((c) => [c.slug, c] as const),
-    );
-    const knownSlugs = new Set(ALL_AUTO_SLUGS.map((k) => k.slug));
-    const autos: BackendCollectionSummary[] = ALL_AUTO_SLUGS.map(
-      (known): BackendCollectionSummary =>
-        realAuto.get(known.slug) ?? {
-          id: `placeholder-${known.slug}`,
-          name: known.name,
-          slug: known.slug,
-          kind: "auto",
-          createdAt: "",
-          fileCount: 0,
-          subfolderCount: 0,
-          lastGrowAt: null,
-          parentId: null,
-        },
-    );
-    // Defensive: surface any real auto-collection not in the known eight.
-    for (const c of realAuto.values()) {
-      if (!knownSlugs.has(c.slug)) autos.push(c);
-    }
-    // Non-empty categories first (by count desc); empty placeholders keep the
-    // canonical ALL_AUTO_SLUGS order (Array.sort is stable in V8).
-    autos.sort((a, b) => {
-      const an = a.fileCount > 0 ? 1 : 0;
-      const bn = b.fileCount > 0 ? 1 : 0;
-      if (an !== bn) return bn - an;
-      return b.fileCount - a.fileCount;
-    });
-    return [...folders, ...autos];
+    const automatic = collections.filter(c => c.kind === "auto" && c.fileCount > 0)
+      .sort((a, b) => b.fileCount - a.fileCount || a.name.localeCompare(b.name));
+    const populated = new Set(automatic.map(c => c.slug));
+    const unused = ALL_AUTO_SLUGS.filter(c => !populated.has(c.slug));
+    return { manual, automatic, unused };
   }, [collections]);
 
   return (
@@ -599,8 +568,7 @@ export function CollectionsGridView({
         }
       />
       {(["manual", "auto"] as const).map((kind) => {
-        const group = shown.filter(c => c.kind === kind && !c.id.startsWith("placeholder-"));
-        const unused = kind === "auto" ? shown.filter(c => c.id.startsWith("placeholder-")) : [];
+        const group = kind === "manual" ? manual : automatic;
         const label = kind === "manual" ? "Your folders" : "Automatic collections";
         return (
           <section key={kind} aria-label={label} className="mt-6">
@@ -615,7 +583,7 @@ export function CollectionsGridView({
                 <FolderPlus size={22} className="workspace-link" aria-hidden /> Create your first folder
               </button>
             ) : <p className="text-sm text-muted">Arkive groups related uploads here as you add files.</p>}
-            {unused.length > 0 && (
+            {kind === "auto" && unused.length > 0 && (
               <details className="mt-3 text-[13px] text-muted">
                 <summary className="w-fit cursor-pointer rounded-md py-3 hover:text-heading">Categories with no files ({unused.length})</summary>
                 <p className="leading-6">{unused.map(c => c.name).join(" · ")}</p>
