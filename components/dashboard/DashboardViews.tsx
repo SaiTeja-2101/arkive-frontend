@@ -41,54 +41,15 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 /* -------------------------------------------------------------------------- */
 /* Shared chrome                                                               */
 /* -------------------------------------------------------------------------- */
-function ViewHeader({
-  eyebrow,
-  title,
-  accentWord,
-  right,
-  onBack,
-}: {
-  eyebrow: string;
-  title: string;
-  accentWord?: string;
-  right?: React.ReactNode;
-  onBack?: () => void;
-}) {
+function ViewHeader({ title, description, right }: { title: string; description?: string; right?: React.ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-6">
+    <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        {onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            className={cn(
-              "mb-3 inline-flex items-center gap-1.5 font-mono text-[11.5px] uppercase tracking-[0.16em] text-muted outline-none",
-              "transition-colors duration-200 hover:text-heading focus-visible:text-heading",
-            )}
-          >
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 6l-6 6 6 6" />
-            </svg>
-            Collections
-          </button>
-        )}
-        <p className="font-mono text-[11.5px] uppercase tracking-[0.2em] text-muted">
-          {eyebrow}
-        </p>
-        <h2 className="mt-2 truncate font-heading text-[24px] font-semibold tracking-[-0.018em] text-heading md:text-[28px]">
-          {title}
-          {accentWord && (
-            <>
-              {" "}
-              <span className="font-serif font-normal italic text-accent">
-                {accentWord}
-              </span>
-            </>
-          )}
-        </h2>
+        <h1 className="workspace-title wrap-anywhere">{title}</h1>
+        {description && <p className="mt-1 text-muted">{description}</p>}
       </div>
-      {right && <div className="shrink-0">{right}</div>}
-    </div>
+      {right}
+    </header>
   );
 }
 
@@ -102,10 +63,10 @@ function EmptyState({
   glyph?: React.ReactNode;
 }) {
   return (
-    <div className="mt-8 flex flex-col items-center gap-3 rounded-xl border border-dashed border-line/80 px-6 py-16 text-center">
+    <div className="workspace-panel mt-6 grid justify-items-center gap-2.5 px-5 py-12 text-center">
       <span
         aria-hidden
-        className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-card text-muted"
+        className="grid size-10 place-items-center rounded-lg border border-line bg-card text-muted"
       >
         {glyph ?? (
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
@@ -114,7 +75,7 @@ function EmptyState({
           </svg>
         )}
       </span>
-      <p className="font-heading text-[17px] font-semibold tracking-[-0.012em] text-heading">
+      <p className="workspace-section-title text-heading">
         {title}
       </p>
       <p className="max-w-[360px] font-body text-[13.5px] leading-[1.55] text-muted">
@@ -124,9 +85,16 @@ function EmptyState({
   );
 }
 
+function ListError({ onRetry }: { onRetry: () => void }) {
+  return <div role="alert" className="workspace-panel mt-6 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <p>Couldn’t load files.</p>
+    <button type="button" className="workspace-button" onClick={onRetry}>Retry</button>
+  </div>;
+}
+
 function LoadingRows() {
   return (
-    <div className="mt-6 flex flex-col gap-2">
+    <div className="workspace-panel mt-6 flex flex-col divide-y divide-line">
       {[0, 1, 2, 3, 4].map((i) => (
         <div
           key={i}
@@ -142,11 +110,11 @@ function LoadingRows() {
 
 const listWrap: Variants = {
   hidden: {},
-  visible: { transition: { staggerChildren: 0.04 } },
+  visible: { transition: { staggerChildren: 0 } },
 };
 const listItem: Variants = {
   hidden: { opacity: 0, y: 6 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE } },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.15, ease: EASE } },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -165,7 +133,7 @@ export function RecentView({
 }) {
   const reduceMotion = useReducedMotion();
   const { filesVersion } = useDashboard();
-  const [files, setFiles] = useState<FileItem[] | null>(null);
+  const [files, setFiles] = useState<FileItem[] | "error" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const sel = useFileSelection();
 
@@ -176,7 +144,7 @@ export function RecentView({
         if (live) setFiles(rows.map(backendToFileItem));
       })
       .catch(() => {
-        if (live) setFiles([]);
+        if (live) setFiles("error");
       });
     return () => {
       live = false;
@@ -185,7 +153,7 @@ export function RecentView({
 
   const handleBulk = (action: "deleted" | "added") => {
     if (action === "deleted") {
-      setFiles((prev) => prev?.filter((f) => !sel.selected.has(f.id)) ?? null);
+      setFiles((prev) => Array.isArray(prev) ? prev.filter((f) => !sel.selected.has(f.id)) : prev);
     }
     sel.clear();
     setReloadKey((k) => k + 1);
@@ -194,9 +162,11 @@ export function RecentView({
 
   return (
     <section>
-      <ViewHeader eyebrow="Recent" title="Recently opened," accentWord="roughly." />
+      <ViewHeader title="Recent" description="Files you’ve opened, most recent first." />
       {files === null ? (
         <LoadingRows />
+      ) : files === "error" ? (
+        <ListError onRetry={() => setReloadKey((value) => value + 1)} />
       ) : files.length === 0 ? (
         <EmptyState
           title="Nothing opened yet"
@@ -207,11 +177,10 @@ export function RecentView({
           initial={reduceMotion ? false : "hidden"}
           animate="visible"
           variants={listWrap}
-          className="mt-6 flex flex-col"
+          className="workspace-panel mt-6 divide-y divide-line"
         >
           {files.map((f) => (
-            <motion.div key={f.id} variants={listItem}>
-              <FileRow
+            <FileRow key={f.id}
                 file={f}
                 onOpen={() => onOpenFile(f)}
                 onDownload={() => onDownloadFile(f)}
@@ -219,7 +188,6 @@ export function RecentView({
                 selectionActive={sel.active}
                 onToggleSelect={() => sel.toggle(f.id)}
               />
-            </motion.div>
           ))}
         </motion.ul>
       )}
@@ -250,28 +218,30 @@ export function SharedView({
 }) {
   const reduceMotion = useReducedMotion();
   const { filesVersion } = useDashboard();
-  const [files, setFiles] = useState<FileItem[] | null>(null);
+  const [files, setFiles] = useState<FileItem[] | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
-    setFiles(null);
     listFiles({ shared: true })
       .then((rows) => {
         if (live) setFiles(rows.map(backendToFileItem));
       })
       .catch(() => {
-        if (live) setFiles([]);
+        if (live) setFiles("error");
       });
     return () => {
       live = false;
     };
-  }, [reloadKey, filesVersion]);
+  }, [reloadKey, filesVersion, attempt]);
 
   return (
     <section>
-      <ViewHeader eyebrow="Shared" title="Links you've handed," accentWord="out." />
+      <ViewHeader title="Shared" description="Files with active share links." />
       {files === null ? (
         <LoadingRows />
+      ) : files === "error" ? (
+        <ListError onRetry={() => setAttempt((value) => value + 1)} />
       ) : files.length === 0 ? (
         <EmptyState
           title="Nothing shared yet"
@@ -290,16 +260,14 @@ export function SharedView({
           initial={reduceMotion ? false : "hidden"}
           animate="visible"
           variants={listWrap}
-          className="mt-6 flex flex-col"
+          className="workspace-panel mt-6 divide-y divide-line"
         >
           {files.map((f) => (
-            <motion.div key={f.id} variants={listItem}>
-              <FileRow
+            <FileRow key={f.id}
                 file={f}
                 onOpen={() => onOpenFile(f)}
                 onDownload={() => onDownloadFile(f)}
               />
-            </motion.div>
           ))}
         </motion.ul>
       )}
@@ -376,11 +344,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <section>
-      <ViewHeader eyebrow="Trash" title="Deleted, still" accentWord="recoverable." />
-
-      <p className="mt-3 font-body text-[13px] text-muted">
-        Items in Trash are deleted for good after 30 days.
-      </p>
+      <ViewHeader title="Trash" description="Restore files within 30 days of deleting them." />
 
       {error && (
         <p className="mt-4 rounded-lg border border-line bg-card px-3 py-2 font-mono text-[12.5px] text-fg">
@@ -392,12 +356,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
         <LoadingRows />
       ) : files.length === 0 ? (
         <EmptyState
-          title={
-            <>
-              Trash is{" "}
-              <span className="font-serif font-normal italic text-accent">empty.</span>
-            </>
-          }
+          title="Trash is empty"
           note="Files you delete land here. You can restore them or remove them for good."
           glyph={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
@@ -407,7 +366,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
           }
         />
       ) : (
-        <ul className="mt-6 flex flex-col divide-y divide-line/60">
+        <ul className="workspace-panel mt-6 divide-y divide-line">
           {files.map((f) => {
             const item = backendToFileItem(f);
             const isConfirming = confirmPurge === f.id;
@@ -415,7 +374,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
             return (
               <li
                 key={f.id}
-                className="flex items-center gap-4 px-2.5 py-3.5"
+                className="flex items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4"
               >
                 <span
                   aria-hidden
@@ -424,10 +383,10 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                   {item.kind}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-[14px] tracking-[-0.002em] text-heading">
+                  <p className="truncate text-sm font-medium text-heading">
                     {f.name}
                   </p>
-                  <p className="mt-1 font-mono text-[12px] tracking-tight text-muted">
+                  <p className="workspace-meta mt-0.5">
                     {formatBytes(f.size)}
                     <span aria-hidden className="mx-1.5 text-muted/50">·</span>
                     <span className={purgeLabel(f.deletedAt).className}>
@@ -441,7 +400,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                     type="button"
                     disabled={busy}
                     onClick={() => handleRestore(f.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 font-body text-[13px] font-medium text-heading outline-none transition-colors duration-200 hover:border-line-strong hover:bg-card disabled:opacity-60"
+                    className="workspace-button"
                   >
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
                       <path d="M4 9a8 8 0 1 1-1.5 4.5" />
@@ -454,7 +413,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                     disabled={busy}
                     aria-label="Delete forever"
                     onClick={() => setConfirmPurge(f.id)}
-                    className="inline-grid h-8 w-8 place-items-center rounded-lg text-muted outline-none transition-colors duration-200 hover:bg-card hover:text-heading disabled:opacity-60"
+                    className="workspace-button workspace-icon workspace-danger"
                   >
                     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                       <path d="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" />
@@ -573,7 +532,6 @@ export function CollectionsGridView({
   onOpen: (collectionId: string) => void;
   onNewCollection?: () => void;
 }) {
-  const reduceMotion = useReducedMotion();
   // Manual roots (the user's own folders, shown whether empty or not) +
   // ALL eight AI auto-categories. Empty/never-used categories render as
   // non-clickable "no files yet" placeholders, mirroring the Home grid, so the
@@ -620,21 +578,14 @@ export function CollectionsGridView({
   return (
     <section>
       <ViewHeader
-        eyebrow="Collections"
-        title="Grouped,"
-        accentWord="without asking."
+        title="Collections"
+        description="Browse your folders and the collections Arkive fills automatically."
         right={
           onNewCollection && (
             <button
               type="button"
               onClick={onNewCollection}
-              className={cn(
-                "inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 outline-none",
-                "font-body text-[14px] font-semibold tracking-[-0.005em] text-accent-on",
-                "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16),0_8px_18px_-8px_rgba(0,0,0,0.3)]",
-                "transition-[background-color,transform] duration-200 hover:bg-accent-hover hover:-translate-y-px",
-                "focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-              )}
+              className="workspace-button workspace-primary"
             >
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
                 <path d="M12 5v14M5 12h14" />
@@ -644,27 +595,20 @@ export function CollectionsGridView({
           )
         }
       />
-      {shown.length === 0 ? (
-        <EmptyState
-          title="No collections yet"
-          note="As you upload, Arkive groups files automatically. Or make your own folder with “New collection”."
-        />
-      ) : (
-        <motion.div
-          initial={reduceMotion ? false : "hidden"}
-          animate="visible"
-          variants={listWrap}
-          className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {shown.map((c) => (
-            <CollectionGridCard
-              key={c.id}
-              collection={c}
-              onOpen={() => onOpen(c.id)}
-            />
-          ))}
-        </motion.div>
-      )}
+      {(["manual", "auto"] as const).map((kind) => {
+        const group = shown.filter((collection) => collection.kind === kind);
+        const label = kind === "manual" ? "Your folders" : "Automatic collections";
+        return (
+          <section key={kind} aria-label={label} className="mt-8">
+            <h2 className="workspace-section-title mb-3">{label}</h2>
+            {group.length ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {group.map((collection) => <CollectionGridCard key={collection.id} collection={collection} onOpen={() => onOpen(collection.id)} />)}
+              </div>
+            ) : <p className="workspace-panel px-4 py-5 text-muted">Create a folder to organize files yourself.</p>}
+          </section>
+        );
+      })}
     </section>
   );
 }
@@ -676,92 +620,20 @@ function CollectionGridCard({
   collection: BackendCollectionSummary;
   onOpen: () => void;
 }) {
-  const reduceMotion = useReducedMotion();
-  const isAuto = c.kind === "auto";
-  // Auto-categories that have no backing row yet are surfaced as placeholders:
-  // visible so the full set reads complete, but not openable (nothing to open).
-  const isPlaceholder = c.id.startsWith("placeholder-");
-  const items = c.fileCount + (c.subfolderCount ?? 0);
-
-  const inner = (
-    <>
-      <span
-        aria-hidden
-        className={cn(
-          "grid h-11 w-11 place-items-center rounded-xl border",
-          isAuto
-            ? "border-accent-border bg-accent-subtle text-accent"
-            : "border-line bg-card text-accent",
-        )}
-      >
-        {isAuto ? (
-          <span className="relative h-5 w-5">
-            <span className="absolute inset-x-0 top-0 h-[4px] rounded-[2px] bg-accent/80" />
-            <span className="absolute inset-x-0.5 top-[7px] h-[4px] rounded-[2px] bg-accent/50" />
-            <span className="absolute inset-x-1 top-[14px] h-[4px] rounded-[2px] bg-accent/25" />
-          </span>
-        ) : (
-          <FolderGlyph className="h-[22px] w-[22px]" />
-        )}
-      </span>
-      <span className="mt-4 w-full truncate font-heading text-[17px] font-semibold tracking-[-0.012em] text-heading">
-        {c.name}
-      </span>
-      <span className="mt-1 font-body text-[13px] font-medium text-fg">
-        {isAuto ? "Auto-grouped" : "Folder"}
-      </span>
-      <div className="mt-5 flex w-full items-center justify-between border-t border-line/60 pt-3">
-        {isPlaceholder ? (
-          <span className="font-body text-[13px] text-muted">no files yet</span>
-        ) : (
-          <>
-            <span className="font-mono text-[12px] tabular-nums text-fg">
-              {items} item{items === 1 ? "" : "s"}
-            </span>
-            <span
-              aria-hidden
-              className="font-body text-[13px] text-muted transition-colors duration-200 group-hover:text-accent"
-            >
-              Open
-              <span className="ml-1 inline-block transition-transform duration-200 group-hover:translate-x-0.5">
-                →
-              </span>
-            </span>
-          </>
-        )}
-      </div>
-    </>
-  );
-
-  const base =
-    "group relative flex flex-col items-start rounded-2xl p-5 text-left border border-line bg-surface transition-[border-color,background-color] duration-200";
-
-  if (isPlaceholder) {
-    return (
-      <motion.div
-        variants={listItem}
-        aria-disabled
-        className={cn(base, "cursor-default opacity-70")}
-      >
-        {inner}
-      </motion.div>
-    );
-  }
-
+  const available = !c.id.startsWith("placeholder-");
+  const count = c.fileCount + (c.subfolderCount ?? 0);
   return (
-    <motion.button
-      type="button"
-      variants={listItem}
-      onClick={onOpen}
-      whileHover={reduceMotion ? undefined : { y: -2 }}
-      className={cn(
-        base,
-        "cursor-pointer outline-none hover:border-line-strong hover:bg-card/60",
-        "focus-visible:ring-2 focus-visible:ring-accent/40",
-      )}
-    >
-      {inner}
-    </motion.button>
+    <button type="button" disabled={!available} onClick={onOpen}
+      className="workspace-panel flex min-h-[74px] w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 enabled:hover:bg-card">
+      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-card text-muted">
+        <FolderGlyph className="size-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span title={c.name} className="block truncate text-sm font-semibold">{c.name}</span>
+        <span className="workspace-meta mt-0.5 block">{count} {count === 1 ? "item" : "items"}</span>
+      </span>
+      {available && <span aria-hidden="true" className="text-muted">›</span>}
+    </button>
   );
 }
 
@@ -997,7 +869,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
           </span>
           <div className="min-w-0">
             {renaming ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   autoFocus
                   value={draftName}
@@ -1006,26 +878,26 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
                     if (e.key === "Enter") void handleRename();
                     if (e.key === "Escape") setRenaming(false);
                   }}
-                  className="h-10 w-[min(360px,60vw)] rounded-lg border border-line bg-card/60 px-3 font-heading text-[22px] font-semibold tracking-[-0.018em] text-heading outline-none focus:border-accent-border"
+                  className="workspace-text-input w-full min-w-0 sm:w-[min(360px,45vw)]"
                 />
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRename()}
-                  className="inline-flex h-9 items-center rounded-full bg-accent px-4 font-body text-[13px] font-medium text-accent-on outline-none transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  className="workspace-button workspace-primary"
                 >
                   Save
                 </button>
                 <button
                   type="button"
                   onClick={() => setRenaming(false)}
-                  className="inline-flex h-9 items-center rounded-full px-3 font-body text-[13px] text-muted outline-none hover:text-heading"
+                  className="workspace-button workspace-quiet"
                 >
                   Cancel
                 </button>
               </div>
             ) : (
-              <h1 className="truncate font-heading text-[24px] font-semibold tracking-[-0.02em] text-heading md:text-[28px]">
+              <h1 className="workspace-title wrap-anywhere">
                 {state.name}
               </h1>
             )}
@@ -1041,7 +913,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
         </div>
 
         {/* Toolbar — both kinds can upload / add (auto is add-only: no rename/delete) */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {!renaming && (
             <>
               <ToolbarButton
@@ -1104,7 +976,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
               type="button"
               disabled={busy}
               onClick={() => setConfirmDelete(false)}
-              className="inline-flex h-8 items-center rounded-full px-3 font-body text-[13px] text-muted outline-none hover:text-heading disabled:opacity-50"
+              className="workspace-button workspace-quiet"
             >
               Cancel
             </button>
@@ -1112,7 +984,7 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
               type="button"
               disabled={busy}
               onClick={() => void handleDelete()}
-              className="inline-flex h-8 items-center rounded-full border border-line bg-surface px-3.5 font-body text-[13px] font-medium text-heading outline-none transition-colors hover:border-line-strong disabled:opacity-50"
+              className="workspace-button"
             >
               {busy ? "Deleting…" : "Delete folder"}
             </button>
@@ -1182,10 +1054,9 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
                     ))}
                   </div>
                 ) : (
-                  <ul className="flex flex-col">
+                  <ul className="workspace-panel divide-y divide-line">
                     {state.files.map((f) => (
-                      <motion.div key={f.id} variants={listItem}>
-                        <FileRow
+                        <FileRow key={f.id}
                           file={f}
                           onOpen={() => d.openFile(f)}
                           onDownload={() => d.downloadFile(f)}
@@ -1193,7 +1064,6 @@ export function CollectionDetailView({ collectionId }: { collectionId: string })
                           selectionActive={sel.active}
                           onToggleSelect={() => sel.toggle(f.id)}
                         />
-                      </motion.div>
                     ))}
                   </ul>
                 )}
@@ -1352,14 +1222,7 @@ function ToolbarButton({
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        "inline-flex h-10 items-center gap-2 rounded-full px-4 outline-none",
-        "font-body text-[14px] font-semibold tracking-[-0.005em] transition-colors duration-200",
-        "focus-visible:ring-2 focus-visible:ring-accent/40",
-        primary
-          ? "bg-accent text-accent-on hover:bg-accent-hover"
-          : "border border-line bg-surface text-heading hover:border-line-strong hover:bg-card",
-      )}
+      className={cn("workspace-button", primary && "workspace-primary")}
     >
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
         <path d={glyph} />
@@ -1395,13 +1258,7 @@ function MoreMenu({ items }: { items: MenuItem[] }) {
         onClick={() => setOpen((v) => !v)}
         aria-label="More actions"
         aria-expanded={open}
-        className={cn(
-          "inline-grid h-10 w-10 place-items-center rounded-full border outline-none transition-colors duration-200",
-          open
-            ? "border-line-strong bg-card text-heading"
-            : "border-line bg-surface text-fg hover:border-line-strong hover:bg-card hover:text-heading",
-          "focus-visible:ring-2 focus-visible:ring-accent/40",
-        )}
+        className={cn("workspace-button workspace-icon", open && "workspace-toggle-selected")}
       >
         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden>
           <circle cx="5" cy="12" r="1.6" />
@@ -1458,17 +1315,15 @@ function ViewToggleMini({
   onChange: (v: "grid" | "list") => void;
 }) {
   return (
-    <div className="inline-flex h-9 items-center rounded-full border border-line bg-card/60 p-0.5">
+    <div role="group" aria-label="Collection file layout" className="flex items-center gap-1">
       {(["grid", "list"] as const).map((v) => (
         <button
           key={v}
           type="button"
           onClick={() => onChange(v)}
           aria-label={v === "grid" ? "Grid view" : "List view"}
-          className={cn(
-            "inline-grid h-8 w-8 place-items-center rounded-full outline-none transition-colors",
-            view === v ? "bg-surface text-heading shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-fg",
-          )}
+          aria-pressed={view === v}
+          className={cn("workspace-button workspace-icon", view === v && "workspace-toggle-selected")}
         >
           {v === "grid" ? (
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
@@ -1496,7 +1351,7 @@ function DropZoneEmpty({
   onNewFolder: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-5 rounded-2xl border-2 border-dashed border-line/80 px-6 py-16 text-center">
+    <div className="workspace-panel flex flex-col items-center gap-3 px-5 py-12 text-center">
       <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl border border-line bg-card text-accent">
         <FolderGlyph className="h-7 w-7" />
       </span>
@@ -1512,7 +1367,7 @@ function DropZoneEmpty({
         <button
           type="button"
           onClick={onUpload}
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 font-body text-[14px] font-semibold text-accent-on outline-none transition-colors hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="workspace-button workspace-primary"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
@@ -1522,7 +1377,7 @@ function DropZoneEmpty({
         <button
           type="button"
           onClick={onNewFolder}
-          className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 font-body text-[14px] font-medium text-heading outline-none transition-colors hover:border-line-strong hover:bg-card focus-visible:ring-2 focus-visible:ring-accent/40"
+          className="workspace-button"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 9.5h5l1.6-2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10.5a1 1 0 0 1 1-1zM11.5 14.5h5M14 12v5" />
@@ -1556,12 +1411,21 @@ function AddFilesDialog({
 
   useEffect(() => {
     if (!open) return;
-    setPicked(new Set());
-    setQuery("");
-    setFiles(null);
-    listFiles({})
-      .then(setFiles)
-      .catch(() => setFiles([]));
+    let live = true;
+    void (async () => {
+      await Promise.resolve();
+      if (!live) return;
+      setPicked(new Set());
+      setQuery("");
+      setFiles(null);
+      try {
+        const rows = await listFiles({});
+        if (live) setFiles(rows);
+      } catch {
+        if (live) setFiles([]);
+      }
+    })();
+    return () => { live = false; };
   }, [open]);
 
   useEffect(() => {
@@ -1642,7 +1506,7 @@ function AddFilesDialog({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search your files…"
-                  className="h-10 w-full rounded-lg border border-line bg-card/60 px-3.5 font-body text-[14px] text-heading outline-none placeholder:text-muted focus:border-accent-border"
+                  className="workspace-text-input w-full placeholder:text-muted"
                 />
               </div>
 
@@ -1711,7 +1575,7 @@ function AddFilesDialog({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="inline-flex h-9 items-center rounded-full px-3.5 font-body text-[13px] font-medium text-muted outline-none hover:text-heading"
+                    className="workspace-button workspace-quiet"
                   >
                     Cancel
                   </button>
@@ -1719,7 +1583,7 @@ function AddFilesDialog({
                     type="button"
                     disabled={picked.size === 0 || busy}
                     onClick={() => void confirm()}
-                    className="inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 font-body text-[13px] font-medium text-accent-on outline-none transition-colors hover:bg-accent-hover disabled:opacity-50"
+                    className="workspace-button workspace-primary"
                   >
                     {busy && <Spinner size={14} className="text-accent-on" />}
                     Add{picked.size > 0 ? ` ${picked.size}` : ""}
@@ -1750,7 +1614,7 @@ export function ComingSoonView({
 }) {
   return (
     <section>
-      <ViewHeader eyebrow={eyebrow} title={title} accentWord={accentWord} />
+      <ViewHeader title={[title, accentWord].filter(Boolean).join(" ")} description={eyebrow} />
       <EmptyState
         title="Coming very soon."
         note={note}

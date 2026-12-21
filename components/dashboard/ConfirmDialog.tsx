@@ -62,7 +62,7 @@ export function ConfirmDialog({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE }}
             onClick={() => !busy && onClose()}
-            className="absolute inset-0 bg-bg/70 backdrop-blur-md"
+            className="absolute inset-0 bg-black/55"
           />
 
           <div className="absolute inset-0 grid place-items-center px-4">
@@ -73,15 +73,15 @@ export function ConfirmDialog({
               initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
-              transition={{ duration: 0.22, ease: EASE }}
+              transition={{ duration: 0.16, ease: EASE }}
               className={cn(
-                "relative w-[92%] max-w-[420px] overflow-hidden rounded-2xl",
+                "relative w-[92%] max-w-[420px] overflow-hidden rounded-lg",
                 "border border-line bg-surface",
                 "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_28px_60px_-22px_rgba(0,0,0,0.55),0_60px_120px_-30px_rgba(0,0,0,0.6)]",
               )}
             >
               <div className="px-6 pt-6">
-                <h2 className="font-heading text-[19px] font-semibold tracking-[-0.018em] text-heading">
+                <h2 className="workspace-section-title">
                   {title}
                 </h2>
                 {body && (
@@ -91,17 +91,12 @@ export function ConfirmDialog({
                 )}
               </div>
 
-              <div className="mt-6 flex items-center justify-end gap-1.5 border-t border-line/80 bg-bg/60 px-5 py-3.5">
+              <div className="mt-6 flex items-center justify-end gap-1.5 border-t border-line bg-surface px-5 py-3.5">
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={busy}
-                  className={cn(
-                    "inline-flex h-9 items-center rounded-full px-4 outline-none",
-                    "font-body text-[13.5px] font-medium text-muted",
-                    "transition-colors duration-200 hover:text-heading",
-                    "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50",
-                  )}
+                  className="workspace-button workspace-quiet"
                 >
                   {cancelLabel}
                 </button>
@@ -109,15 +104,7 @@ export function ConfirmDialog({
                   type="button"
                   onClick={onConfirm}
                   disabled={busy}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-full px-4 outline-none",
-                    "font-body text-[13.5px] font-semibold",
-                    "transition-[background-color,opacity] duration-200",
-                    "focus-visible:ring-2 disabled:opacity-60",
-                    tone === "danger"
-                      ? "bg-accent text-accent-on shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)] hover:bg-accent-hover focus-visible:ring-accent/50"
-                      : "border border-line bg-card text-heading hover:border-line-strong focus-visible:ring-accent/40",
-                  )}
+                  className={cn("workspace-button", tone === "danger" && "workspace-danger")}
                 >
                   {busy && <Spinner size={14} className="text-accent-on" />}
                   {busy ? "Working…" : confirmLabel}

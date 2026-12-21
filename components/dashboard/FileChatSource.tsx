@@ -27,7 +27,7 @@ const fileStatusDetails = {
 
 export function FileChatNotice({ status }: { status: Exclude<FileChatScope["status"], "ready"> }) {
   return (
-    <div role="status" className="my-5 rounded-xl border border-line bg-surface px-4 py-3">
+    <div role="status" className="workspace-panel my-5 px-4 py-3">
       <p className="text-sm font-semibold text-heading">{FILE_CHAT_STATUS[status]}</p>
       <p className="mt-1 text-sm leading-relaxed text-fg">{fileStatusDetails[status]}</p>
     </div>
@@ -37,15 +37,15 @@ export function FileChatNotice({ status }: { status: Exclude<FileChatScope["stat
 export function FileChatEmpty({ onSummarize }: { onSummarize: () => void }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center px-1 py-16 text-center sm:py-24">
-      <span className="grid size-14 place-items-center rounded-2xl border border-accent-border bg-accent-subtle text-accent">
+      <span className="grid size-10 place-items-center rounded-lg border border-line bg-surface text-muted">
         <FileText size={26} strokeWidth={1.45} aria-hidden />
       </span>
-      <h1 className="mt-6 font-heading text-3xl font-semibold tracking-tight text-heading sm:text-4xl">Ask about this file</h1>
+      <h1 className="workspace-title mt-4">Ask about this file</h1>
       <p className="mt-3 max-w-xs text-sm leading-6 text-fg">Find a specific detail or ask for an explanation. Citations open the passages behind each answer.</p>
       <button
         type="button"
         onClick={onSummarize}
-        className="mt-6 inline-flex min-h-11 items-center gap-2.5 rounded-xl border border-accent-border bg-accent-subtle px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="workspace-button workspace-primary mt-5"
       >
         Summarize this file
         <ArrowRight size={16} aria-hidden />
@@ -83,7 +83,7 @@ export function FileChatSource({
           <button
             type="button"
             onClick={onOpenFile}
-            className="mt-4 inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-heading transition-colors hover:border-accent-border hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            className="workspace-button mt-4"
           >
             Open file <ArrowUpRight size={14} aria-hidden />
           </button>
@@ -111,8 +111,8 @@ export function FileChatSource({
 
   return (
     <>
-      <aside ref={panelRef} aria-label="Chat source" className="hidden min-h-0 w-[280px] shrink-0 flex-col border-l border-line/80 bg-surface/70 @min-[760px]:flex">
-        <h2 className="flex h-[57px] shrink-0 items-center gap-2.5 border-b border-line/70 px-5 font-heading text-sm font-semibold text-heading">
+      <aside ref={panelRef} aria-label="Chat source" className="hidden min-h-0 w-[280px] shrink-0 flex-col border-l border-line bg-surface @min-[760px]:flex">
+        <h2 className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line/70 px-5 font-heading text-sm font-semibold text-heading">
           <PanelRight size={16} strokeWidth={1.65} className="text-accent" aria-hidden /> Source
         </h2>
         {body}
@@ -120,7 +120,7 @@ export function FileChatSource({
       <dialog
         ref={dialogRef}
         aria-labelledby="atlas-source-sheet-title"
-        className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[78dvh] w-full max-w-none overflow-hidden rounded-t-2xl border border-line bg-surface text-heading shadow-2xl backdrop:bg-bg/70 @min-[760px]:hidden"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[78dvh] w-full max-w-none overflow-hidden rounded-t-lg border border-line bg-surface text-heading shadow-2xl backdrop:bg-black/55 @min-[760px]:hidden"
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
@@ -132,7 +132,7 @@ export function FileChatSource({
               type="button"
               aria-label="Close source"
               onClick={() => dialogRef.current?.close()}
-              className="grid size-9 place-items-center rounded-lg text-muted hover:bg-card hover:text-heading focus-visible:outline-2 focus-visible:outline-accent"
+              className="workspace-button workspace-icon"
             >
               <X size={18} aria-hidden />
             </button>

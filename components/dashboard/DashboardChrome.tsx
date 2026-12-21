@@ -151,7 +151,7 @@ function TopBar({
   onOpenMobileMenu,
 }: {
   active: string;
-  onUpload: () => void;
+  onUpload?: () => void;
   onOpenMobileMenu?: () => void;
 }) {
   const label = active === "ask" ? "Atlas" : active.charAt(0).toUpperCase() + active.slice(1).replace("-", " ");
@@ -171,7 +171,7 @@ function TopBar({
         <span aria-hidden="true" className="hidden text-muted sm:inline">/</span>
         <span className="truncate text-[13px] font-semibold text-heading">{label}</span>
       </div>
-      {active !== "home" && (
+      {active !== "home" && onUpload && (
         <button type="button" onClick={onUpload} className="workspace-button workspace-primary">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" />
@@ -809,7 +809,7 @@ export function DashboardChrome({
         >
           <TopBar
             active={active}
-            onUpload={() => setUploadOpen(true)}
+            onUpload={active === "collections" ? undefined : () => setUploadOpen(true)}
             onOpenMobileMenu={() => setSidebarMobileOpen(true)}
           />
 

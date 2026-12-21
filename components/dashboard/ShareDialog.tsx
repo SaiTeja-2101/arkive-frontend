@@ -46,10 +46,12 @@ export function ShareDialog({
   useEffect(() => {
     if (!open || !fileId) return;
     let cancelled = false;
-    setLoading(true);
-    setManageOpen(false);
-    setCopied(false);
     (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoading(true);
+      setManageOpen(false);
+      setCopied(false);
       try {
         let links = await listShareLinks(fileId);
         if (links.length === 0) {
@@ -149,7 +151,7 @@ export function ShareDialog({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE }}
             onClick={() => !busy && onClose()}
-            className="absolute inset-0 bg-bg/70 backdrop-blur-md"
+            className="absolute inset-0 bg-black/55"
           />
 
           <div className="absolute inset-0 grid place-items-center px-4">
@@ -160,9 +162,9 @@ export function ShareDialog({
               initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
-              transition={{ duration: 0.22, ease: EASE }}
+              transition={{ duration: 0.16, ease: EASE }}
               className={cn(
-                "relative w-[92%] max-w-[460px] overflow-hidden rounded-2xl",
+                "relative w-[92%] max-w-[460px] overflow-hidden rounded-lg",
                 "border border-line bg-surface",
                 "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_28px_60px_-22px_rgba(0,0,0,0.55),0_60px_120px_-30px_rgba(0,0,0,0.6)]",
               )}
@@ -176,7 +178,7 @@ export function ShareDialog({
                   {kind}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-heading text-[19px] font-semibold tracking-[-0.018em] text-heading">
+                  <h2 className="workspace-section-title">
                     Copy link
                   </h2>
                   <p className="mt-0.5 truncate font-mono text-[12.5px] text-fg">
@@ -207,6 +209,7 @@ export function ShareDialog({
                 ) : link ? (
                   <div className="flex items-center gap-2 rounded-lg border border-line bg-card/60 py-1.5 pl-3.5 pr-1.5">
                     <input
+                      aria-label="Public share link"
                       readOnly
                       value={link.url}
                       onFocus={(e) => e.currentTarget.select()}
@@ -215,11 +218,7 @@ export function ShareDialog({
                     <button
                       type="button"
                       onClick={handleCopy}
-                      className={cn(
-                        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 outline-none",
-                        "bg-accent font-body text-[13px] font-semibold text-accent-on",
-                        "transition-colors duration-200 hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-accent/50",
-                      )}
+                      className="workspace-button workspace-primary shrink-0"
                     >
                       {copied ? (
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
@@ -230,7 +229,7 @@ export function ShareDialog({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line bg-card/40 px-3.5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-card/40 px-3.5 py-3">
                     <span className="font-body text-[13px] text-muted">
                       Sharing is off for this file.
                     </span>
@@ -238,7 +237,7 @@ export function ShareDialog({
                       type="button"
                       disabled={busy}
                       onClick={handleRecreate}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 font-body text-[12.5px] font-semibold text-accent-on outline-none transition-colors hover:bg-accent-hover disabled:opacity-60"
+                      className="workspace-button workspace-primary"
                     >
                       {busy && <Spinner size={13} className="text-accent-on" />}
                       Create link
@@ -248,7 +247,7 @@ export function ShareDialog({
               </div>
 
               {/* Footer — access note + manage */}
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-line/80 bg-bg/60 px-6 py-3.5">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-6 py-3.5">
                 <div className="flex items-center gap-2 font-body text-[12.5px] text-fg">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="text-muted">
                     <circle cx="12" cy="12" r="9" />
@@ -263,12 +262,7 @@ export function ShareDialog({
                       type="button"
                       disabled={busy}
                       onClick={() => setManageOpen((v) => !v)}
-                      className={cn(
-                        "inline-flex h-8 items-center gap-1 rounded-full px-3 outline-none",
-                        "font-body text-[12.5px] font-medium text-fg",
-                        "transition-colors duration-200 hover:bg-card hover:text-heading",
-                        "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60",
-                      )}
+                      className="workspace-button"
                     >
                       {busy ? <Spinner size={13} /> : "Manage"}
                       <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">

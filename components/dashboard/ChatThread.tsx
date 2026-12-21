@@ -17,6 +17,7 @@ import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { consumeChatStream, type SourceRef } from "@/lib/chat-stream";
 import { MarkdownAnswer } from "./MarkdownAnswer";
 import { FileDetailModal } from "./FileDetailModal";
+import { AtlasStart } from "./AtlasStart";
 import { FileTile } from "./FileBrowser";
 import { formatBytes, kindForName, type FileItem } from "./data";
 import { triggerChatListRefresh } from "./chat-history-bus";
@@ -502,25 +503,15 @@ export function ChatThread({
   return (
     <div className="flex h-dvh min-w-0">
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* Ambient sage glow at the top of the conversation surface */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[420px]"
-        style={{
-          backgroundImage:
-            "radial-gradient(60% 60% at 50% 0%, color-mix(in oklab, var(--accent) 6%, transparent), transparent 75%)",
-        }}
-      />
-
       {/* Title bar */}
-      <div className="relative z-10 flex h-[57px] shrink-0 items-center gap-2 border-b border-line/70 bg-bg/85 px-3 sm:px-6 backdrop-blur-xl">
+      <div className="relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:px-6">
         {askMobile && (
           <>
             <button
               type="button"
               onClick={askMobile.openSidebar}
               aria-label="Open menu"
-              className="md:hidden inline-grid h-9 w-9 place-items-center rounded-md text-fg transition-colors hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40 outline-none"
+              className="workspace-button workspace-icon md:hidden"
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
                 <path d="M4 7h16M4 12h16M4 17h16" />
@@ -530,7 +521,7 @@ export function ChatThread({
               type="button"
               onClick={askMobile.openHistory}
               aria-label="Open chats"
-              className="md:hidden inline-grid h-9 w-9 place-items-center rounded-md text-fg transition-colors hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40 outline-none"
+              className="workspace-button workspace-icon lg:hidden"
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 6h12M4 12h10M4 18h7" />
@@ -538,7 +529,7 @@ export function ChatThread({
             </button>
           </>
         )}
-        <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted", scoped && "hidden sm:inline-flex")}>
+        <span className={cn("inline-flex items-center gap-1.5 text-[13px] font-medium text-muted", scoped && "hidden sm:inline-flex")}>
           <SparkGlyph className="h-3 w-3 text-accent" />
           Atlas
         </span>
@@ -586,7 +577,7 @@ export function ChatThread({
             title="View source"
             aria-label="View source"
             onClick={() => showFileSource()}
-            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-accent hover:bg-card focus-visible:outline-2 focus-visible:outline-accent @min-[760px]:hidden"
+            className="workspace-button workspace-icon @min-[760px]:hidden"
           >
             <PanelRight size={17} aria-hidden />
           </button>
@@ -612,7 +603,7 @@ export function ChatThread({
             <FileChatEmpty onSummarize={() => void send("Summarize this file")} />
           )}
           {showEmptyState && !scoped && (
-            <EmptyState
+            <AtlasStart suggestions={suggestions}
               onPick={(q) => {
                 setDraft("");
                 void send(q);
@@ -621,7 +612,7 @@ export function ChatThread({
           )}
 
           {messages.length > 0 && (
-            <div className="flex flex-col gap-12">
+            <div className="flex flex-col gap-8">
               {pairMessages(messages).map((pair, i) => (
                 <MessagePair
                   key={pair.user?.id ?? pair.assistant?.id ?? i}
@@ -643,16 +634,16 @@ export function ChatThread({
               transition={{ duration: 0.4, ease: EASE }}
               className={cn(
                 "flex flex-col gap-6",
-                messages.length === 0 ? "mt-0" : "mt-12",
+                messages.length === 0 ? "mt-0" : "mt-8",
               )}
             >
               {/* User message */}
               {!retryingSavedQuestion && (
                 <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+                  <p className="text-xs font-semibold text-muted">
                     You asked
                   </p>
-                  <p className="mt-2 whitespace-pre-wrap font-body text-[15px] leading-[1.55] text-heading">
+                  <p className="workspace-question mt-1.5 whitespace-pre-wrap wrap-anywhere text-sm leading-6 text-heading">
                     {inflight.question}
                   </p>
                 </div>
@@ -660,7 +651,7 @@ export function ChatThread({
 
               {/* Three states: error, pre-delta reading, streaming answer */}
               {inflight.error ? (
-                <div role="alert" className="rounded-lg border border-line bg-card/60 px-4 py-3">
+                <div role="alert" className="workspace-panel px-4 py-3">
                   <p className="font-body text-[14px] text-fg">
                     {inflight.error}
                   </p>
@@ -668,12 +659,7 @@ export function ChatThread({
                     type="button"
                     onClick={() => send(inflight.question)}
                     disabled={fileBlocked}
-                    className={cn(
-                      "mt-3 inline-flex h-8 items-center rounded-full px-3 outline-none",
-                      "bg-accent font-body text-[12.5px] font-medium text-accent-on",
-                      "transition-colors duration-200 hover:bg-accent-hover",
-                      "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
-                    )}
+                    className="workspace-button mt-3"
                   >
                     Try again
                   </button>
@@ -707,17 +693,10 @@ export function ChatThread({
       {/* Composer */}
       <form
         onSubmit={onSubmit}
-        className="shrink-0 border-t border-line/70 bg-bg/80 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 sm:pt-4"
+        className="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
       >
         <div className="mx-auto w-full max-w-[760px]">
-          <div
-            className={cn(
-              "flex items-end gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5",
-              "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_5%,transparent)_inset,0_12px_28px_-22px_rgba(0,0,0,0.4)]",
-              "transition-[border-color,box-shadow] duration-200",
-              "focus-within:border-accent-border focus-within:ring-2 focus-within:ring-accent/15",
-            )}
-          >
+          <div className="workspace-composer">
             <textarea
               ref={inputRef}
               value={draft}
@@ -747,13 +726,7 @@ export function ChatThread({
               whileTap={reduceMotion ? undefined : { scale: 0.96 }}
               transition={{ duration: 0.14, ease: EASE }}
               aria-label="Send"
-              className={cn(
-                "inline-grid h-8 w-8 place-items-center rounded-md outline-none",
-                "bg-accent text-accent-on transition-colors duration-200",
-                "hover:bg-accent-hover",
-                "disabled:cursor-not-allowed disabled:bg-card disabled:text-muted",
-                "focus-visible:ring-2 focus-visible:ring-accent/50",
-              )}
+              className="workspace-button workspace-primary"
             >
               {isStreaming ? (
                 <span
@@ -767,7 +740,7 @@ export function ChatThread({
               )}
             </motion.button>
           </div>
-          <p className="mt-2 hidden font-mono text-[10.5px] tracking-tight text-muted sm:block">
+          <p className="workspace-meta mt-2 hidden sm:block">
             Enter to send · Shift+Enter for newline
           </p>
         </div>
@@ -807,55 +780,6 @@ export function ChatThread({
     </div>
   );
 
-  /* --------------------------- inline empty state ---------------------- */
-
-  function EmptyState({ onPick }: { onPick: (q: string) => void }) {
-    return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
-          Atlas
-        </p>
-        <h2 className="mt-3 max-w-[520px] font-heading text-[28px] font-semibold leading-[1.15] tracking-[-0.022em] text-heading md:text-[32px]">
-          Ask anything about your{" "}
-          <span className="font-serif font-normal italic text-accent">
-            files.
-          </span>
-        </h2>
-        <p className="mt-3 max-w-[460px] font-body text-[14.5px] leading-[1.65] text-fg">
-          Atlas reads across your uploads and answers with sources you can
-          jump to.
-        </p>
-        <div className="mt-8 flex w-full max-w-[520px] flex-col gap-1">
-          {suggestions.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => onPick(s)}
-              className={cn(
-                "group flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none",
-                "border border-line/70 bg-card/40",
-                "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-                "focus-visible:ring-2 focus-visible:ring-accent/40",
-              )}
-            >
-              <span
-                aria-hidden
-                className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md border border-line bg-card text-muted transition-colors group-hover:border-accent-border group-hover:text-accent"
-              >
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 9.5a3 3 0 1 1 5 2.4c-.9.7-1.5 1.3-1.5 2.6" />
-                  <circle cx="12" cy="17.5" r="0.6" fill="currentColor" stroke="none" />
-                </svg>
-              </span>
-              <span className="font-body text-[13.5px] tracking-[-0.003em] text-fg group-hover:text-heading">
-                {s}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -947,10 +871,10 @@ function MessagePair({
                         onClick={() => s.pageNumber ? onShowPdfSource({ ...s, pageNumber: s.pageNumber }) : onOpenSource?.(s)}
                         title={`Open ${s.name}`}
                         className={cn(
-                          "group flex h-full w-full flex-col gap-2.5 rounded-xl p-3.5 text-left outline-none",
-                          "border border-line bg-card/45",
+                          "workspace-panel group flex h-full w-full flex-col gap-2.5 p-3 text-left",
+                          "bg-surface",
                           "transition-[border-color,background-color,transform] duration-200",
-                          "hover:-translate-y-px hover:border-line-strong hover:bg-card",
+                          "hover:bg-card",
                           "focus-visible:ring-2 focus-visible:ring-accent/40",
                         )}
                       >

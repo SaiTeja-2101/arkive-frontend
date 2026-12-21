@@ -31,7 +31,10 @@ export function RenameDialog({
 
   // Re-seed the field each time the dialog opens for a (possibly new) file.
   useEffect(() => {
-    if (open) setName(currentName);
+    if (!open) return;
+    let active = true;
+    queueMicrotask(() => { if (active) setName(currentName); });
+    return () => { active = false; };
   }, [open, currentName]);
 
   useEffect(() => {
@@ -77,7 +80,7 @@ export function RenameDialog({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE }}
             onClick={() => !busy && onClose()}
-            className="absolute inset-0 bg-bg/70 backdrop-blur-md"
+            className="absolute inset-0 bg-black/55"
           />
 
           <div className="absolute inset-0 grid place-items-center px-4">
@@ -89,9 +92,9 @@ export function RenameDialog({
               initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
-              transition={{ duration: 0.22, ease: EASE }}
+              transition={{ duration: 0.16, ease: EASE }}
               className={cn(
-                "relative w-[92%] max-w-[440px] overflow-hidden rounded-2xl",
+                "relative w-[92%] max-w-[440px] overflow-hidden rounded-lg",
                 "border border-line bg-surface",
                 "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_7%,transparent)_inset,0_28px_60px_-22px_rgba(0,0,0,0.55),0_60px_120px_-30px_rgba(0,0,0,0.6)]",
               )}
@@ -113,41 +116,24 @@ export function RenameDialog({
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className={cn(
-                      "h-11 w-full rounded-lg px-3.5 outline-none",
-                      "border border-line bg-card/60 text-heading",
-                      "font-mono text-[14px] tracking-[-0.005em] placeholder:text-muted",
-                      "transition-[border-color,background-color] duration-200",
-                      "focus:border-accent-border focus:bg-card",
-                    )}
+                    className="workspace-text-input w-full placeholder:text-muted"
                   />
                 </label>
               </div>
 
-              <div className="mt-6 flex items-center justify-end gap-1.5 border-t border-line/80 bg-bg/60 px-5 py-3.5">
+              <div className="mt-6 flex items-center justify-end gap-1.5 border-t border-line bg-surface px-5 py-3.5">
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={busy}
-                  className={cn(
-                    "inline-flex h-9 items-center rounded-full px-3.5 outline-none",
-                    "font-body text-[13px] font-medium text-muted",
-                    "transition-colors duration-200 hover:text-heading",
-                    "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50",
-                  )}
+                  className="workspace-button workspace-quiet"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!name.trim() || unchanged || busy}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 outline-none",
-                    "font-body text-[13px] font-semibold text-accent-on",
-                    "shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)]",
-                    "transition-[background-color,opacity] duration-200 hover:bg-accent-hover",
-                    "focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
-                  )}
+                  className="workspace-button workspace-primary"
                 >
                   {busy && <Spinner size={14} className="text-accent-on" />}
                   {busy ? "Saving…" : "Save"}

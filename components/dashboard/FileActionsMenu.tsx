@@ -96,13 +96,7 @@ export function FileActionsMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className={cn(
-          "inline-grid place-items-center rounded-lg outline-none",
-          "border border-transparent text-muted transition-colors duration-200",
-          "hover:border-line hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
-          compact ? "h-8 w-8" : "h-9 w-9",
-          open && "border-line bg-card text-heading",
-        )}
+        className={cn("workspace-button workspace-icon", open && "workspace-toggle-selected")}
       >
         <svg viewBox="0 0 24 24" width={compact ? 17 : 18} height={compact ? 17 : 18} fill="currentColor" aria-hidden>
           <circle cx="12" cy="5" r="1.7" />
@@ -179,7 +173,7 @@ function MenuRow({
         strokeWidth={1.7}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className={action.danger ? "text-muted" : "text-muted"}
+        className="text-muted"
       >
         <path d={action.d} />
       </svg>

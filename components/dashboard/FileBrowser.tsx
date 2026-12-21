@@ -114,166 +114,33 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (view: View) => 
   );
 }
 
-function HoverActions({
-  file,
-  onOpen,
-  onDownload,
-}: {
+export function FileRow({ file, onOpen, onDownload, selected, selectionActive, onToggleSelect }: {
   file: FileItem;
   onOpen: () => void;
   onDownload: () => void;
-}) {
-  const actions = [
-    { k: "open", label: "Open", d: "M5 12h14M13 6l6 6-6 6", fn: onOpen },
-    {
-      k: "download",
-      label: "Download",
-      d: "M12 4v10m0 0l-4-4m4 4l4-4M5 20h14",
-      fn: onDownload,
-    },
-  ] as const;
-
-  return (
-    <div
-      className={cn(
-        // Always visible on desktop (was hover-only) — these are primary
-        // affordances, not easter eggs.
-        "ml-2 hidden shrink-0 items-center gap-1 md:inline-flex",
-      )}
-    >
-      {actions.map((a) => (
-        <button
-          key={a.k}
-          type="button"
-          aria-label={a.label}
-          onClick={(e) => {
-            e.stopPropagation();
-            a.fn();
-          }}
-          className={cn(
-            "inline-grid h-9 w-9 place-items-center rounded-lg outline-none",
-            "border border-transparent text-muted transition-colors duration-200",
-            "hover:border-line hover:bg-card hover:text-heading focus-visible:ring-2 focus-visible:ring-accent/40",
-          )}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d={a.d} />
-          </svg>
-        </button>
-      ))}
-      <FileActionsMenu file={file} />
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Static file row                                                             */
-/* -------------------------------------------------------------------------- */
-export function FileRow({
-  file,
-  onOpen,
-  onDownload,
-  selected,
-  selectionActive,
-  onToggleSelect,
-}: {
-  file: FileItem;
-  onOpen: () => void;
-  onDownload: () => void;
-  /** Selection wiring (multi-select). When `onToggleSelect` is set, the row is selectable. */
   selected?: boolean;
   selectionActive?: boolean;
   onToggleSelect?: () => void;
 }) {
-  const selectable = Boolean(onToggleSelect);
-  const handleClick = () => {
-    if (selectable && selectionActive) onToggleSelect!();
-    else onOpen();
-  };
+  const type = /\.([a-z\d]{1,8})$/i.exec(file.name)?.[1]?.toUpperCase() ?? "File";
   return (
-    <li className="group">
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={`Open ${file.name}`}
-        onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
-        className={cn(
-          "flex w-full cursor-pointer items-center gap-4 rounded-lg px-2.5 py-3 text-left outline-none",
-          "transition-colors duration-200",
-          "hover:bg-card focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-accent/40",
-          selected && "bg-accent-subtle/25",
-        )}
-      >
-        {selectable && (
-          <div
-            className={cn(
-              "transition-opacity duration-150",
-              selected || selectionActive
-                ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100",
-            )}
-          >
-            <SelectCheck checked={Boolean(selected)} onToggle={onToggleSelect!} />
-          </div>
-        )}
-        <FileTile kind={file.kind} thumbUrl={file.thumbUrl} />
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="truncate font-mono text-[14px] tracking-[-0.002em] text-heading">
-              {file.name}
-            </span>
-            {file.collection && (
-              <span className="hidden shrink-0 font-body text-[12.5px] text-muted md:inline">
-                · {file.collection}
-              </span>
-            )}
-          </div>
-          {file.preview ? (
-            <p className="mt-1 line-clamp-1 font-body text-[13.5px] leading-[1.55] text-muted">
-              {file.preview}
-            </p>
-          ) : (
-            <p className="mt-1 font-mono text-[12px] tracking-tight text-muted">
-              {file.size}
-            </p>
-          )}
-        </div>
-
-        {file.tags && (
-          <div className="hidden shrink-0 items-center gap-1.5 md:flex">
-            {file.tags.slice(0, 2).map((t) => (
-              <span
-                key={t}
-                className="rounded-full border border-line bg-card/70 px-2 py-0.5 font-mono text-[11px] tracking-tight text-fg"
-              >
-                {t}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <span className="hidden w-[120px] shrink-0 text-right font-mono text-[12px] tabular-nums text-muted md:inline">
-          {file.opened}
+    <li className={cn("flex min-h-14 min-w-0 items-center gap-1 px-2 transition-colors duration-150 first:rounded-t-lg last:rounded-b-lg hover:bg-card sm:gap-3 sm:px-4", selected && "bg-card")}>
+      {onToggleSelect && <SelectCheck name={file.name} checked={Boolean(selected)} onToggle={onToggleSelect} />}
+      <button type="button" aria-label={`${selectionActive ? "Select or deselect" : "Open"} ${file.name}`}
+        onClick={selectionActive && onToggleSelect ? onToggleSelect : onOpen}
+        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-md text-left">
+        <FileTile kind={file.kind} thumbUrl={file.thumbUrl} size={30} />
+        <span className="min-w-0 flex-1">
+          <span title={file.name} className="block truncate text-sm font-medium text-heading">{file.name}</span>
+          <span className="workspace-meta block truncate">{[type, file.size, file.collection].filter(Boolean).join(" · ")}</span>
         </span>
-
-        <HoverActions file={file} onOpen={onOpen} onDownload={onDownload} />
-      </div>
+        <span className="workspace-meta hidden shrink-0 sm:inline" title={file.opened}>{file.opened}</span>
+      </button>
+      <button type="button" aria-label={`Download ${file.name}`} title="Download"
+        className="workspace-button workspace-icon hidden sm:inline-flex" onClick={onDownload}>
+        <Download size={16} aria-hidden="true" />
+      </button>
+      <FileActionsMenu file={file} />
     </li>
   );
 }
@@ -292,79 +159,24 @@ export function FileCard({
   selectionActive?: boolean;
   onToggleSelect?: () => void;
 }) {
-  const selectable = Boolean(onToggleSelect);
-  const handleClick = () => {
-    if (selectable && selectionActive) onToggleSelect!();
-    else onOpen();
-  };
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleClick();
-        }
-      }}
-      className={cn(
-        // w-full + h-full + a min-height so every card fills its grid column
-        // and matches the tallest card in the row, footer pinned to the bottom.
-        "group relative flex h-full w-full min-h-[170px] cursor-pointer flex-col gap-4 rounded-xl p-4 text-left outline-none",
-        "border bg-surface",
-        "transition-[border-color,background-color,transform] duration-200",
-        "hover:-translate-y-[1px] hover:border-line-strong hover:bg-card/60",
-        "focus-visible:ring-2 focus-visible:ring-accent/40",
-        selected ? "border-accent-border bg-accent-subtle/25" : "border-line",
-      )}
-    >
-      {selectable && (
-        <div
-          className={cn(
-            "absolute left-2.5 top-2.5 z-10 transition-opacity duration-150",
-            selected || selectionActive
-              ? "opacity-100"
-              : "opacity-0 group-hover:opacity-100",
-          )}
-        >
-          <SelectCheck checked={Boolean(selected)} onToggle={onToggleSelect!} />
-        </div>
-      )}
+    <div className={cn("workspace-panel relative flex h-full min-w-0 flex-col p-3 transition-colors duration-150 hover:bg-card", selected && "workspace-grid-selected")}>
       <div className="flex items-start justify-between gap-2">
-        <FileTile kind={file.kind} size={38} thumbUrl={file.thumbUrl} />
-        <div className="relative h-9 shrink-0">
-          {/* Size shows by default; the ⋮ menu fades in on hover/focus in its place. */}
-          <span className="absolute right-0 top-0.5 font-mono text-[12px] tabular-nums text-muted transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0">
-            {file.size}
-          </span>
-          <div className="absolute right-0 top-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-            <FileActionsMenu file={file} compact />
-          </div>
+        <FileTile kind={file.kind} size={34} thumbUrl={file.thumbUrl} />
+        <div className="flex items-center gap-1">
+          {onToggleSelect && <SelectCheck name={file.name} checked={Boolean(selected)} onToggle={onToggleSelect} />}
+          <FileActionsMenu file={file} compact />
         </div>
       </div>
-
-      <div className="flex min-w-0 flex-col">
-        {/* break long, unspaced filenames so they never bleed past the card. */}
-        <span className="line-clamp-2 font-mono text-[13.5px] leading-[1.45] text-heading [overflow-wrap:anywhere]">
-          {file.name}
-        </span>
-        {file.collection && (
-          <span className="mt-1.5 truncate font-body text-[12.5px] text-muted">
-            {file.collection}
-          </span>
-        )}
-      </div>
-
-      <div className="mt-auto flex items-center justify-between border-t border-line/60 pt-3">
-        <span className="font-mono text-[11.5px] tracking-tight text-muted">
-          {file.opened}
-        </span>
-        {file.tags?.[0] && (
-          <span className="rounded-full border border-line bg-card/70 px-2 py-0.5 font-mono text-[10.5px] tracking-tight text-fg">
-            {file.tags[0]}
-          </span>
-        )}
+      <button type="button" title={file.name} aria-label={`${selectionActive ? "Select or deselect" : "Open"} ${file.name}`}
+        onClick={selectionActive && onToggleSelect ? onToggleSelect : onOpen}
+        className="mt-2 flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-md text-left">
+        <span className="line-clamp-2 max-w-full wrap-anywhere text-sm font-medium text-heading">{file.name}</span>
+        <span className="workspace-meta mt-1 max-w-full truncate">{[file.size, file.collection].filter(Boolean).join(" · ")}</span>
+      </button>
+      <div className="workspace-meta mt-2 flex min-w-0 items-center justify-between gap-2 border-t border-line pt-2">
+        <span className="shrink-0">{file.opened}</span>
+        {file.tags?.[0] && <span className="truncate rounded border border-line px-1.5">{file.tags[0]}</span>}
       </div>
     </div>
   );
@@ -443,7 +255,7 @@ export function FileBrowser({
         ) : (
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {recent.map((file) => (
-              <FileCard key={file.id} file={file} onOpen={() => onOpenFile(file)} />
+              <li key={file.id}><FileCard file={file} onOpen={() => onOpenFile(file)} /></li>
             ))}
           </ul>
         )}

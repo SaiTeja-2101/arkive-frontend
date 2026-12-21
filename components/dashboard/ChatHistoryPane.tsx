@@ -78,9 +78,25 @@ export function ChatHistoryPane({
   const params = useParams<{ chatId?: string }>();
   const activeId = params?.chatId ?? null;
   const reduceMotion = useReducedMotion();
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile(1024);
   // Mobile drawer always shows full content even if desktop state was collapsed.
   const effectiveCollapsed = isMobile ? false : collapsed;
+
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerOpen = isMobile && mobileOpen;
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const trigger = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = overflow;
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [drawerOpen]);
 
   const [chats, setChats] = useState<ChatSummary[]>(initialChats);
   const [query, setQuery] = useState("");
@@ -202,8 +218,8 @@ export function ChatHistoryPane({
         onClick={onMobileClose}
         aria-hidden
         className={cn(
-          "md:hidden fixed inset-0 z-40 bg-bg/60 backdrop-blur-sm",
-          "transition-opacity duration-250 ease-out",
+          "lg:hidden fixed inset-0 z-40 bg-black/50",
+          "transition-opacity duration-150 ease-out",
           mobileOpen
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none",
@@ -211,30 +227,49 @@ export function ChatHistoryPane({
       />
 
       <motion.aside
+        ref={drawerRef}
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen || undefined}
         aria-label="Chat history"
+        inert={isMobile && !mobileOpen}
+        onKeyDown={(event) => {
+          if (!drawerOpen || event.defaultPrevented) return;
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onMobileClose?.();
+          }
+          if (event.key !== "Tab") return;
+          const controls = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? [])
+            .filter((control) => control.tabIndex >= 0 && control.getClientRects().length > 0);
+          const edge = event.shiftKey ? controls.at(0) : controls.at(-1);
+          if (document.activeElement === edge) {
+            event.preventDefault();
+            (event.shiftKey ? controls.at(-1) : controls.at(0))?.focus();
+          }
+        }}
         initial={false}
         animate={{
           width: effectiveCollapsed ? HISTORY_WIDTH_COLLAPSED : HISTORY_WIDTH,
         }}
-        transition={{ duration: 0.3, ease: EASE }}
+        transition={{ duration: 0.15, ease: EASE }}
         style={{
           width: effectiveCollapsed ? HISTORY_WIDTH_COLLAPSED : HISTORY_WIDTH,
         }}
         className={cn(
-          "flex shrink-0 flex-col border-r border-line/70 bg-surface/40",
+          "flex shrink-0 flex-col border-r border-line bg-surface",
           // Desktop: sticky column inside the AskShell flex layout.
-          "md:sticky md:top-0 md:h-screen",
+          "lg:sticky lg:top-0 lg:h-dvh",
           // Mobile: fixed overlay drawer at z-50, slides in via translate.
-          "max-md:fixed max-md:left-0 max-md:top-0 max-md:z-50 max-md:h-screen",
-          "max-md:!w-[300px]",
-          "max-md:transition-transform max-md:duration-300 max-md:ease-out",
-          mobileOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full",
+          "max-lg:fixed max-lg:left-0 max-lg:top-0 max-lg:z-50 max-lg:h-dvh",
+          "max-lg:!w-[300px]",
+          "max-lg:transition-transform max-lg:duration-150 max-lg:ease-out",
+          mobileOpen ? "max-lg:translate-x-0" : "max-lg:invisible max-lg:-translate-x-full",
         )}
       >
       {/* Header */}
       <div
         className={cn(
-          "flex flex-col gap-2 pb-3 pt-5",
+          "flex flex-col gap-2 border-b border-line pb-3 pt-2",
           effectiveCollapsed ? "items-center px-2" : "px-4",
         )}
       >
@@ -245,11 +280,13 @@ export function ChatHistoryPane({
           )}
         >
           {!effectiveCollapsed && (
-            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
+            <p className="text-[13px] font-semibold">
               Chats
             </p>
           )}
-          {onToggleCollapse && (
+          {drawerOpen && <button ref={closeRef} type="button" onClick={onMobileClose}
+            aria-label="Close chats" className="workspace-button workspace-icon"><span aria-hidden="true">×</span></button>}
+          {onToggleCollapse && !isMobile && (
             <button
               type="button"
               onClick={onToggleCollapse}
@@ -287,19 +324,12 @@ export function ChatHistoryPane({
             disabled={busy}
             aria-label="New chat"
             title="New chat (N)"
-            className={cn(
-              "group inline-grid h-10 w-10 place-items-center rounded-lg outline-none",
-              "border border-line bg-surface",
-              "transition-colors duration-200 hover:border-line-strong hover:bg-card",
-              "focus-visible:ring-2 focus-visible:ring-accent/40",
-              busy && "opacity-60",
-            )}
+            className="workspace-button workspace-icon"
           >
             <span
               aria-hidden
               className={cn(
-                "grid h-[20px] w-[20px] place-items-center rounded-md bg-accent text-accent-on",
-                "transition-transform duration-200 group-hover:rotate-90",
+                "grid size-5 place-items-center rounded bg-card text-muted",
               )}
             >
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
@@ -312,21 +342,12 @@ export function ChatHistoryPane({
             type="button"
             onClick={onNewChat}
             disabled={busy}
-            className={cn(
-              "group inline-flex h-9 w-full items-center gap-2 rounded-lg px-3 outline-none",
-              "border border-line bg-surface text-left",
-              "shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_5%,transparent)_inset,0_1px_2px_rgba(0,0,0,0.06)]",
-              "transition-[border-color,background-color] duration-200",
-              "hover:border-line-strong hover:bg-card",
-              "focus-visible:ring-2 focus-visible:ring-accent/40",
-              busy && "opacity-60",
-            )}
+            className="workspace-button w-full"
           >
             <span
               aria-hidden
               className={cn(
-                "grid h-[20px] w-[20px] place-items-center rounded-md bg-accent text-accent-on",
-                "transition-transform duration-200 group-hover:rotate-90",
+                "grid size-5 place-items-center rounded bg-card text-muted",
               )}
             >
               <svg
@@ -341,7 +362,7 @@ export function ChatHistoryPane({
                 <path d="M12 5v14M5 12h14" />
               </svg>
             </span>
-            <span className="flex-1 font-body text-[13.5px] font-medium tracking-[-0.005em] text-heading">
+            <span className="flex-1 text-left text-[13px] font-medium text-heading">
               New chat
             </span>
             <span className="font-mono text-[11px] tracking-tight text-muted">
@@ -353,17 +374,14 @@ export function ChatHistoryPane({
         {/* Search — hidden in effectiveCollapsed mode */}
         {!effectiveCollapsed && (
           <div
-            className={cn(
-              "flex h-9 items-center gap-2 rounded-lg px-3",
-              "border border-line bg-card/40",
-              "focus-within:border-line-strong",
-            )}
+            className="workspace-input-shell"
           >
             <Search size={14} strokeWidth={1.7} className="text-muted" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a chat…"
+              aria-label="Find a chat"
               className={cn(
                 "flex-1 bg-transparent outline-none",
                 "font-body text-[13px] tracking-[-0.003em] text-heading",
@@ -428,7 +446,7 @@ export function ChatHistoryPane({
             if (rows.length === 0) return null;
             return (
               <div key={bucket} className="mt-4 first:mt-1">
-                <p className="px-3 pb-1.5 pt-1 font-mono text-[10.5px] uppercase tracking-[0.18em] text-muted">
+                <p className="workspace-meta px-2 pb-1.5 pt-1 font-medium">
                   {BUCKET_LABELS[bucket]}
                 </p>
                 <ul className="flex flex-col gap-0.5">
@@ -487,11 +505,10 @@ function ChatRow({
 
   useEffect(() => {
     if (editing) {
-      setDraft(chat.title);
       const t = window.setTimeout(() => inputRef.current?.select(), 30);
       return () => window.clearTimeout(t);
     }
-  }, [editing, chat.title]);
+  }, [editing]);
 
   const commitRename = useCallback(
     (e?: FormEvent) => {
@@ -519,21 +536,10 @@ function ChatRow({
     <div
       className={cn(
         "group relative flex items-start gap-1.5 rounded-md px-2 py-2",
-        "transition-[background-color,box-shadow,transform] duration-200",
-        active
-          ? "bg-card text-heading shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_6%,transparent)_inset,0_2px_6px_-2px_rgba(0,0,0,0.18)]"
-          : "hover:bg-card/60 hover:shadow-[0_1px_0_0_color-mix(in_oklab,var(--heading)_4%,transparent)_inset]",
+        "transition-colors duration-150",
+        active ? "bg-card text-heading" : "hover:bg-card/60",
       )}
     >
-      {active && (
-        <motion.span
-          layoutId="history-active-rail"
-          aria-hidden
-          className="absolute left-0 top-3 h-[18px] w-[2px] rounded-full bg-accent"
-          transition={{ duration: 0.22, ease: EASE }}
-        />
-      )}
-
       {editing ? (
         <form onSubmit={commitRename} className="flex-1">
           <input
@@ -553,6 +559,7 @@ function ChatRow({
         <button
           type="button"
           onClick={onSelect}
+          aria-current={active ? "page" : undefined}
           className={cn(
             "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded text-left outline-none",
             "focus-visible:ring-2 focus-visible:ring-accent/40",
@@ -594,14 +601,14 @@ function ChatRow({
         <div
           className={cn(
             "flex items-center gap-0.5",
-            "opacity-0 transition-opacity duration-150",
+            "lg:opacity-0 transition-opacity duration-150",
             "group-hover:opacity-100 focus-within:opacity-100",
             active && "opacity-100",
           )}
         >
           <RowIconButton
             ariaLabel="Rename"
-            onClick={() => setEditing(true)}
+            onClick={() => { setDraft(chat.title); setEditing(true); }}
             icon={
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 20h4l10-10-4-4L4 16v4z" />

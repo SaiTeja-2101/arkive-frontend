@@ -50,8 +50,10 @@ export function SelectCheck({
   checked,
   onToggle,
   className,
+  name,
 }: {
   checked: boolean;
+  name?: string;
   onToggle: () => void;
   className?: string;
 }) {
@@ -60,7 +62,7 @@ export function SelectCheck({
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={checked ? "Deselect" : "Select"}
+      aria-label={[checked ? "Deselect" : "Select", name].filter(Boolean).join(" ")}
       onClick={(e) => {
         e.stopPropagation();
         onToggle();
@@ -245,7 +247,7 @@ export function SelectionBar({
               type="button"
               onClick={onClear}
               aria-label="Clear selection"
-              className="inline-grid h-9 w-9 place-items-center rounded-full text-muted outline-none transition-colors hover:bg-card hover:text-heading"
+              className="workspace-button workspace-icon"
             >
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round">
                 <path d="M6 6l12 12M18 6L6 18" />

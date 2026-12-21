@@ -39,7 +39,7 @@ export function PdfSourcePanel({ source, onClose, onOpen }: {
           <p className="mt-0.5 text-xs text-fg">Citation {source.id} · Page {source.pageNumber}</p>
         </div>
         <button ref={closeButton} type="button" aria-label="Close cited PDF" onClick={onClose}
-          className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-card focus-visible:outline-2 focus-visible:outline-accent">
+          className="workspace-button workspace-icon">
           <X size={18} />
         </button>
       </header>
@@ -50,7 +50,7 @@ export function PdfSourcePanel({ source, onClose, onOpen }: {
         </blockquote>
         <Preview key={source.fileId + ":" + source.pageNumber} fileId={source.fileId} name={source.name}
           size={source.size} pageNumber={source.pageNumber} />
-        <button type="button" onClick={onOpen} className="mt-3 text-sm font-medium text-accent underline underline-offset-4">
+        <button type="button" onClick={onOpen} className="workspace-button workspace-link mt-3">
           Open original file
         </button>
       </div>

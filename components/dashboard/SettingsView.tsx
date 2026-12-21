@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
 import { useTheme } from "next-themes";
@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/client";
 import { deleteAccount, listFiles, purgeFile } from "@/lib/api";
 import { useDashboard } from "./DashboardChrome";
 import { formatBytes } from "./data";
+
+const subscribeToNothing = () => () => {};
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
 
@@ -27,15 +29,10 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-6">
-      <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
-        {eyebrow}
-      </p>
-      <h2 className="mt-1.5 font-heading text-[18px] font-semibold tracking-[-0.012em] text-heading">
-        {title}
-      </h2>
+    <section id={eyebrow.toLowerCase()} className="workspace-panel scroll-mt-20 p-4 sm:p-6">
+      <h2 className="workspace-section-title">{title}</h2>
       {description && (
-        <p className="mt-1 font-body text-[13.5px] leading-[1.55] text-fg">
+        <p className="mt-1 text-muted">
           {description}
         </p>
       )}
@@ -57,20 +54,23 @@ export function SettingsView() {
   }, []);
 
   return (
-    <section className="mx-auto w-full max-w-[760px]">
-      <p className="font-mono text-[11.5px] uppercase tracking-[0.2em] text-muted">
-        Settings
-      </p>
-      <h1 className="mt-2 font-heading text-[28px] font-bold tracking-[-0.025em] text-heading md:text-[34px]">
-        Your space,{" "}
-        <span className="font-serif font-normal italic text-accent">your rules.</span>
-      </h1>
-
+    <section className="w-full">
+      <header className="mb-6">
+        <h1 className="workspace-title">Settings</h1>
+        <p className="mt-1 text-muted">Manage your profile, appearance, storage, and account.</p>
+      </header>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[152px_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="workspace-panel flex min-w-0 flex-wrap gap-1 p-1.5 lg:sticky lg:top-20 lg:self-start lg:flex-col">
+          {["Profile", "Appearance", "Storage", "Plan", "Account"].map((label) => (
+            <a key={label} href={"#" + label.toLowerCase()}
+              className="workspace-button workspace-quiet justify-start">{label}</a>
+          ))}
+        </nav>
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: EASE }}
-        className="mt-8 flex flex-col gap-4"
+        className="flex min-w-0 flex-col gap-4"
       >
         <ProfileCard />
         <AppearanceCard />
@@ -78,6 +78,7 @@ export function SettingsView() {
         <PlanCard />
         <AccountCard />
       </motion.div>
+      </div>
     </section>
   );
 }
@@ -87,7 +88,7 @@ function ProfileCard() {
   const { user } = useDashboard();
   const initial = (user.name || user.email || "?").trim().charAt(0).toUpperCase();
   return (
-    <Card eyebrow="Profile" title="Account" description="Synced from your Google sign-in.">
+    <Card eyebrow="Profile" title="Profile" description="Synced from your Google sign-in.">
       <div className="flex items-center gap-4">
         <span className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-accent-subtle font-heading text-[20px] font-semibold text-accent">
           {initial}
@@ -108,7 +109,7 @@ function ProfileCard() {
           <p className="truncate font-heading text-[16px] font-semibold tracking-[-0.01em] text-heading">
             {user.name}
           </p>
-          <p className="truncate font-mono text-[13px] text-fg">{user.email}</p>
+          <p className="truncate workspace-meta">{user.email}</p>
         </div>
       </div>
     </Card>
@@ -118,8 +119,7 @@ function ProfileCard() {
 /* ------------------------------ Appearance -------------------------------- */
 function AppearanceCard() {
   const { resolvedTheme, theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(subscribeToNothing, () => true, () => false);
 
   const current = mounted ? theme ?? "system" : "system";
   const iconProps = {
@@ -174,7 +174,7 @@ function AppearanceCard() {
           : "Choose how Arkive looks."
       }
     >
-      <div className="inline-flex rounded-full border border-line bg-card/60 p-1">
+      <div className="inline-flex flex-wrap gap-1 rounded-lg border border-line bg-bg p-1">
         {options.map((o) => {
           const active = current === o.key;
           return (
@@ -182,14 +182,8 @@ function AppearanceCard() {
               key={o.key}
               type="button"
               onClick={() => setTheme(o.key)}
-              className={cn(
-                "inline-flex h-9 items-center gap-2 rounded-full px-4 outline-none transition-colors duration-200",
-                "font-body text-[13.5px] font-medium",
-                active
-                  ? "bg-surface text-heading shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                  : "text-muted hover:text-fg",
-                "focus-visible:ring-2 focus-visible:ring-accent/40",
-              )}
+              aria-pressed={active}
+              className={cn("workspace-button workspace-quiet", active && "workspace-toggle-selected")}
             >
               {o.icon}
               {o.label}
@@ -279,12 +273,12 @@ function PlanCard() {
     <Card
       eyebrow="Plan"
       title="Plan & billing"
-      description="You're on the free plan. Upgrade for more room and higher limits."
+      description="Your current plan and storage allowance."
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {/* Free — current */}
-        <div className="relative rounded-xl border border-accent-border bg-accent-subtle/25 p-4">
-          <span className="absolute right-3 top-3 rounded-full bg-accent px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accent-on">
+        <div className="relative rounded-lg border border-line bg-bg p-4">
+          <span className="workspace-meta absolute right-3 top-3 rounded border border-line bg-card px-2 py-0.5">
             Current
           </span>
           <p className="font-heading text-[16px] font-semibold text-heading">Free</p>
@@ -299,7 +293,7 @@ function PlanCard() {
         </div>
 
         {/* Pro */}
-        <div className="rounded-xl border border-line bg-card/40 p-4">
+        <div className="rounded-lg border border-line bg-bg p-4">
           <p className="font-heading text-[16px] font-semibold text-heading">Pro</p>
           <p className="mt-1 font-heading text-[24px] font-bold tracking-[-0.02em] text-heading">
             $8<span className="text-[13px] font-normal text-muted"> /mo</span>
@@ -312,14 +306,13 @@ function PlanCard() {
           <button
             type="button"
             onClick={() => setShowSoon(true)}
-            className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-full bg-accent font-body text-[14px] font-semibold text-accent-on outline-none transition-colors hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-accent/50"
+            className="workspace-button mt-4 w-full"
           >
             Upgrade to Pro
           </button>
           {showSoon && (
             <p className="mt-2 text-center font-body text-[12.5px] text-muted">
-              Billing isn&apos;t live in this demo yet —{" "}
-              <span className="font-serif italic text-accent">coming soon.</span>
+              Upgrades aren’t available yet.
             </p>
           )}
         </div>
@@ -385,7 +378,7 @@ function AccountCard() {
                 type="button"
                 onClick={() => void signOut()}
                 disabled={signingOut}
-                className="inline-flex h-9 items-center rounded-full border border-line bg-surface px-4 font-body text-[13.5px] font-medium text-heading outline-none transition-colors hover:border-line-strong hover:bg-card disabled:opacity-50"
+                className="workspace-button"
               >
                 {signingOut ? "Signing out…" : "Sign out"}
               </button>
@@ -401,14 +394,14 @@ function AccountCard() {
                   <button
                     type="button"
                     onClick={() => void emptyTrash()}
-                    className="inline-flex h-9 items-center rounded-full border border-line bg-card px-3.5 font-body text-[13.5px] font-medium text-heading outline-none hover:border-line-strong"
+                    className="workspace-button"
                   >
                     Yes, empty
                   </button>
                   <button
                     type="button"
                     onClick={() => setEmptying("idle")}
-                    className="inline-flex h-9 items-center rounded-full px-3 font-body text-[13.5px] text-muted outline-none hover:text-heading"
+                    className="workspace-button workspace-quiet"
                   >
                     Cancel
                   </button>
@@ -418,7 +411,7 @@ function AccountCard() {
                   type="button"
                   onClick={() => setEmptying("confirm")}
                   disabled={emptying === "busy"}
-                  className="inline-flex h-9 items-center rounded-full border border-line bg-surface px-4 font-body text-[13.5px] font-medium text-heading outline-none transition-colors hover:border-line-strong hover:bg-card disabled:opacity-50"
+                  className="workspace-button"
                 >
                   {emptying === "busy" ? "Emptying…" : "Empty trash"}
                 </button>
@@ -429,7 +422,7 @@ function AccountCard() {
       </Card>
 
       {/* Danger zone */}
-      <section className="rounded-2xl border border-line bg-surface p-6">
+      <section id="delete-account" className="workspace-panel scroll-mt-20 p-4 sm:p-6">
         <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
           Danger zone
         </p>
@@ -446,7 +439,7 @@ function AccountCard() {
           <button
             type="button"
             onClick={() => setDeleteOpen(true)}
-            className="inline-flex h-10 shrink-0 items-center rounded-full border border-accent-border bg-accent-subtle/30 px-4 font-body text-[13.5px] font-semibold text-accent outline-none transition-colors hover:bg-accent-subtle focus-visible:ring-2 focus-visible:ring-accent/40"
+            className="workspace-button workspace-danger"
           >
             Delete account
           </button>
@@ -552,7 +545,7 @@ function DeleteAccountDialog({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
               transition={{ duration: 0.22, ease: EASE }}
-              className="w-[92%] max-w-[440px] overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_28px_60px_-22px_rgba(0,0,0,0.6)]"
+              className="w-[92%] max-w-[440px] overflow-hidden rounded-lg border border-line bg-surface shadow-[0_28px_60px_-22px_rgba(0,0,0,0.6)]"
             >
               <div className="px-6 pt-6">
                 <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
@@ -572,7 +565,7 @@ function DeleteAccountDialog({
                   value={confirmText}
                   onChange={(e) => setConfirmText(e.target.value)}
                   placeholder="DELETE"
-                  className="mt-4 h-11 w-full rounded-lg border border-line bg-card/60 px-3.5 font-mono text-[15px] tracking-[0.1em] text-heading outline-none focus:border-accent-border"
+                  className="workspace-text-input mt-4 w-full"
                 />
                 {error && (
                   <p className="mt-2 font-body text-[12.5px] text-accent">{error}</p>
@@ -583,7 +576,7 @@ function DeleteAccountDialog({
                   type="button"
                   onClick={onClose}
                   disabled={busy}
-                  className="inline-flex h-9 items-center rounded-full px-3.5 font-body text-[13.5px] font-medium text-muted outline-none hover:text-heading disabled:opacity-50"
+                  className="workspace-button workspace-quiet"
                 >
                   Cancel
                 </button>
@@ -591,7 +584,7 @@ function DeleteAccountDialog({
                   type="button"
                   disabled={!confirmed || busy}
                   onClick={() => void handleDelete()}
-                  className="inline-flex h-9 items-center rounded-full bg-accent px-4 font-body text-[13.5px] font-semibold text-accent-on outline-none transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  className="workspace-button workspace-danger"
                 >
                   {busy ? "Deleting…" : "Delete forever"}
                 </button>
