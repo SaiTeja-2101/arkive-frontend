@@ -1,33 +1,25 @@
-/* -------------------------------------------------------------------------- */
-/* Suggested prompts for the Atlas empty state.                                */
-/*                                                                             */
-/* If the user has uploaded any files, we generate prompts pinned to their    */
-/* actual filenames — feels grounded, archival, intelligent. If they have no  */
-/* files yet, we fall back to generic Atlas-style prompts.                    */
-/* -------------------------------------------------------------------------- */
+import type { BackendFile } from "./api";
 
-const GENERIC: string[] = [
-  "Summarize my most recent file in two sentences.",
-  "What programming languages am I familiar with?",
+export type AtlasSuggestion = {
+  question: string;
+  file?: { id: string; name: string; mime: string };
+};
+
+const prompts = [
   "Which files mention deadlines or due dates?",
-];
-
-const TEMPLATES: ((name: string) => string)[] = [
-  (n) => `Summarize ${n}`,
-  (n) => `What's in ${n}?`,
-  (n) => `Give me key points from ${n}`,
-  (n) => `What does ${n} cover?`,
+  "Summarize my most recent file in two sentences.",
+  "What decisions are recorded in my notes?",
 ];
 
 export function buildPromptSuggestions(
-  files: { name: string }[],
-): string[] {
-  if (!files || files.length === 0) return GENERIC;
-
-  const fileBased = files
-    .slice(0, 3)
-    .map((f, i) => TEMPLATES[i % TEMPLATES.length](f.name));
-
-  // Pad with generic prompts when the user has < 3 files so we always show 3.
-  return [...fileBased, ...GENERIC].slice(0, 3);
+  files: Pick<BackendFile, "id" | "name" | "mime" | "status" | "extractedText">[],
+): AtlasSuggestion[] {
+  // Keep extracted text out of the start screen's serialized props.
+  const readable = files.filter((file) => file.status === "ready" && file.extractedText?.trim());
+  const starters = readable.slice(0, 3).map(({ id, name, mime }, index) => ({
+    file: { id, name, mime },
+    question: [`Summarize ${name}`, `What’s in ${name}?`, `Give me the key points from ${name}`][index],
+  }));
+  if (!files.length) return [];
+  return [...starters, ...prompts.map((question) => ({ question }))].slice(0, 3);
 }

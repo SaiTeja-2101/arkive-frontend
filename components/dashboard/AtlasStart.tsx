@@ -1,31 +1,74 @@
-import { ArrowUpRight, MessageSquare } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, Compass, Files, History, Menu, Upload } from "lucide-react";
 import type { ReactNode } from "react";
+import type { AtlasSuggestion } from "@/lib/prompt-suggestions";
+import { AskThisFileButton } from "./AskThisFileButton";
+import { Observatory } from "./Observatory";
+import { FileGlyph } from "./FileGlyph";
+import { useAskMobile } from "./AskShell";
 
-export function AtlasStart({ suggestions, onPick, busy, children }: {
-  suggestions: string[];
+export function AtlasNavigation() {
+  const drawer = useAskMobile();
+  if (!drawer) return null;
+  return (
+    <>
+      <button type="button" onClick={drawer.openSidebar} aria-label="Open menu" aria-haspopup="dialog"
+        className="workspace-button workspace-icon md:hidden"><Menu size={18} /></button>
+      <button type="button" onClick={drawer.openHistory} aria-label="Open chats" title="Chat history" aria-haspopup="dialog"
+        className="workspace-button workspace-icon lg:hidden"><History size={18} /></button>
+    </>
+  );
+}
+
+export function AtlasLabel() {
+  return <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-heading">
+    <Compass size={17} className="workspace-link" aria-hidden="true" /> Atlas
+  </span>;
+}
+
+export function AtlasStart({ suggestions, onPick, busy, children, fileName }: {
+  suggestions?: AtlasSuggestion[];
   onPick: (question: string) => void;
   busy?: boolean;
-  children?: ReactNode;
+  children: ReactNode;
+  fileName?: string;
 }) {
   return (
-    <section className="mx-auto w-full max-w-[620px] py-8 sm:py-14" aria-labelledby="atlas-start-title">
-      <span className="mb-4 grid size-10 place-items-center rounded-lg border border-line bg-surface text-muted" aria-hidden="true">
-        <MessageSquare size={19} strokeWidth={1.75} />
-      </span>
-      <h1 id="atlas-start-title" className="workspace-title">Ask Atlas</h1>
-      <p className="mt-1.5 max-w-md text-sm text-muted">Ask about your files and follow the sources to check the answer.</p>
-      {children && <div className="mt-5">{children}</div>}
-      {suggestions.length > 0 && (
+    <section className="atlas-start mx-auto w-full" aria-labelledby="atlas-start-title">
+      <div className="atlas-banner workspace-panel">
+        <Observatory />
+        <div className="relative">
+          <h1 id="atlas-start-title" className="workspace-title">{fileName ? "Ask about this file" : "Ask Atlas"}</h1>
+          <p className="mt-2 text-sm">{fileName ? "Answers use only the selected file." : "Ask a question and follow the citations back to your files."}</p>
+        </div>
+      </div>
+      {children}
+      {fileName ? (
+        <button type="button" onClick={() => onPick("Summarize this file")}
+          className="workspace-button mt-4">
+          <Files size={16} aria-hidden="true" /> Summarize this file
+        </button>
+      ) : suggestions?.length === 0 ? (
+        <div className="workspace-panel mt-6 flex flex-wrap items-center gap-3 p-4">
+          <div className="min-w-[160px] flex-1">
+            <h2 className="font-semibold">Start with a file</h2>
+            <p className="mt-1 text-[13px] text-muted">Upload a document or screenshot to give Atlas a source.</p>
+          </div>
+          <Link className="workspace-button" href="/dashboard?new=upload"><Upload size={15} />Upload</Link>
+        </div>
+      ) : suggestions && (
         <div className="mt-6">
-          <h2 className="mb-2 text-[13px] font-semibold">Try asking</h2>
+          <h2 className="workspace-section-title mb-3">Try asking</h2>
           <ul className="workspace-panel divide-y divide-line">
-            {suggestions.map((question) => (
-              <li key={question}>
-                <button type="button" disabled={busy} onClick={() => onPick(question)}
-                  className="workspace-nav-link workspace-result-row flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[13px] enabled:hover:bg-card disabled:opacity-60">
-                  {question}
+            {suggestions.map(({ question, file }) => (
+              <li key={file?.id ?? question} className="atlas-starter flex items-center gap-1 px-2 py-1">
+                <button type="button" disabled={busy} onClick={() => onPick(question)} title={question}
+                  className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left text-[13px] font-medium enabled:hover:bg-card disabled:opacity-60">
+                  {file ? <FileGlyph {...file} size={24} /> : <Files size={20} className="shrink-0 text-muted" aria-hidden />}
+                  <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{question}</span>
                   <ArrowUpRight size={15} className="shrink-0 text-muted" aria-hidden="true" />
                 </button>
+                {file && <AskThisFileButton fileId={file.id} compact />}
               </li>
             ))}
           </ul>

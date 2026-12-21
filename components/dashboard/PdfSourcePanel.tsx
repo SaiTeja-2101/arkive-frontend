@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { X } from "lucide-react";
+import { FileGlyph } from "./FileGlyph";
+import { ArrowUpRight, X } from "lucide-react";
 import type { SourceRef } from "@/lib/chat-stream";
 
 const Preview = dynamic(() => import("./PdfEvidencePreview"), {
@@ -34,29 +35,32 @@ export function PdfSourcePanel({ source, onClose, onOpen }: {
   const body = (
     <>
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <div className="min-w-0">
+        <FileGlyph name={source.name} size={28} />
+        <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold text-heading" title={source.name}>{source.name}</h2>
-          <p className="mt-0.5 text-xs text-fg">Citation {source.id} · Page {source.pageNumber}</p>
+          <p className="workspace-meta mt-0.5">Citation {source.id} · Page {source.pageNumber}</p>
         </div>
         <button ref={closeButton} type="button" aria-label="Close cited PDF" onClick={onClose}
           className="workspace-button workspace-icon">
           <X size={18} />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+      <div key={source.fileId + ":" + source.pageNumber} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
         <p className="text-sm font-medium text-heading">Cited passage</p>
-        <blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-accent-border pl-3 text-sm leading-relaxed text-fg">
-          {source.snippets.join("\n\n")}
+        <blockquote className="atlas-passage">
+          {source.snippets.filter((part, i, all) => !all.some((other, j) => i !== j && other.includes(part) && (other.length > part.length || j < i))).join("\n\n")}
         </blockquote>
         <Preview key={source.fileId + ":" + source.pageNumber} fileId={source.fileId} name={source.name}
           size={source.size} pageNumber={source.pageNumber} />
-        <button type="button" onClick={onOpen} className="workspace-button workspace-link mt-3">
-          Open original file
+      </div>
+      <div className="border-t border-line px-4 py-3">
+        <button type="button" onClick={onOpen} className="workspace-button w-full">
+          Open original file <ArrowUpRight size={15} aria-hidden="true" />
         </button>
       </div>
     </>
   );
-  if (wide) return <aside aria-label="Cited PDF" className="flex min-h-0 w-[min(39vw,35rem)] shrink-0 flex-col border-l border-line bg-surface">{body}</aside>;
+  if (wide) return <aside aria-label="Cited PDF" className="flex min-h-0 w-[min(50%,35rem)] shrink-0 flex-col border-l border-line bg-surface">{body}</aside>;
   return (
     <dialog ref={dialog} aria-label="Cited PDF" className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-surface text-heading"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>

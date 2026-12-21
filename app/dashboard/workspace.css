@@ -184,14 +184,14 @@
 .workspace-button.sidebar-new:hover { background: var(--bg-card); }
 .workspace-button.sidebar-new[aria-expanded=true] { border-color: var(--line-strong); }
 
-.home-search {
+.home-search, .atlas-banner, .library-heading {
   --sky-paper: #f1f6fc;
   --sky-ink: #315a90;
   --sky-disc: #e7a278;
   background: var(--sky-paper);
-  container-type: inline-size;
 }
-.dark .home-search {
+.home-search { container-type: inline-size; }
+.dark :is(.home-search, .atlas-banner, .library-heading) {
   --sky-paper: #131c2a;
   --sky-ink: #87aadc;
   --sky-disc: #f1bc8f;
@@ -339,4 +339,110 @@
     height: auto;
     max-height: calc(var(--workspace-search-height) - 43px);
   }
+}
+
+/* Atlas uses the conversation width, since either side panel can be folded. */
+.atlas-conversation { container: conversation / inline-size; }
+.atlas-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  flex-shrink: 0;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-surface);
+}
+.atlas-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--muted); }
+.atlas-history .atlas-history-search { background: var(--bg); border-color: var(--line); }
+.atlas-history .atlas-history-search input { font-size: 13px; }
+.atlas-history .atlas-new-compact { width: 36px; padding: 0; }
+.atlas-scroll { padding: clamp(24px, 7dvh, 80px) 28px 36px; }
+.atlas-start { max-width: 736px; container: start / inline-size; }
+.atlas-banner.workspace-panel {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 24px;
+  min-height: 146px;
+  background: var(--sky-paper);
+}
+.atlas-banner p { max-width: min(300px, 49cqw); color: var(--fg); }
+.atlas-sky {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  max-width: 64%;
+  color: var(--sky-ink);
+  mask-image: linear-gradient(to right, transparent, #000 42%);
+  z-index: -1;
+}
+.atlas-composer.workspace-composer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 12px 10px 10px;
+}
+.atlas-start .atlas-composer { margin-top: 16px; }
+.atlas-composer textarea { width: 100%; min-height: 32px; padding: 4px; color: var(--heading); }
+.atlas-start .atlas-composer textarea { min-height: 54px; }
+.atlas-composer .workspace-primary { width: var(--workspace-control-height); padding: 0; }
+.atlas-composer .workspace-primary:disabled { background: var(--bg-card); border-color: var(--line); color: var(--muted); opacity: 1; }
+.atlas-starter .workspace-button { border-color: var(--line); }
+.atlas-messages { padding: 28px 28px 36px; }
+.atlas-messages .workspace-question { max-width: 90%; padding: 10px 14px; border-radius: 12px 12px 3px 12px; background: var(--bg-card); border: none; }
+.atlas-messages .atlas-copy { font-size: 12px; color: var(--muted); gap: 6px; }
+.atlas-answer :is(p,ul,ol) { font-family: inherit; font-size: 14px; line-height: 1.75; }
+.atlas-answer strong { font-weight: 620; }
+.atlas-footer { flex-shrink: 0; padding: 10px 28px max(20px, env(safe-area-inset-bottom)); }
+.atlas-passage {
+  margin-top: 12px;
+  max-height: 26dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border-left: 3px solid var(--accent-border);
+  border-radius: 0 6px 6px 0;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+@container start (max-width: 575px) {
+  .atlas-banner.workspace-panel { padding: 20px 18px; min-height: 148px; align-items: flex-start; }
+  .atlas-banner .workspace-title { font-size: 23px; line-height: 28px; }
+  .atlas-banner p { max-width: 52%; font-size: 13px; }
+  .atlas-sky { height: auto; width: 76%; max-width: none; right: -16px; }
+  .atlas-starter .workspace-button { padding-inline: 0; width: var(--workspace-control-height); }
+  .atlas-starter .workspace-button span { display: none; }
+}
+@container start (max-width: 420px) {
+  .atlas-banner.workspace-panel { min-height: 172px; padding: 18px 16px 84px; }
+  .atlas-banner p { max-width: 100%; margin-top: 4px; }
+  .atlas-sky { width: 270px; right: 0; }
+}
+@container conversation (max-width: 600px) {
+  .atlas-brand, .atlas-count { display: none; }
+  .atlas-messages { padding: 20px 16px 28px; }
+  .atlas-footer { padding: 10px 16px max(16px, env(safe-area-inset-bottom)); }
+}
+@container (max-width: 600px) {
+  .atlas-scroll { padding: 16px; }
+  .atlas-topbar { padding: 0 10px; gap: 4px; }
+}
+@media (max-width: 767.98px) {
+  .atlas-composer textarea, .atlas-history .atlas-history-search input { font-size: 16px; }
+  .atlas-answer button { min-width: 28px; min-height: 28px; }
+}
+@media (max-height: 560px) {
+  .atlas-scroll { padding-top: 12px; }
+  .atlas-banner.workspace-panel { min-height: 0; padding: 12px 16px; }
+  .atlas-banner p, .atlas-sky { display: none; }
+  .atlas-composer textarea { max-height: 25dvh; overflow-y: auto !important; }
 }

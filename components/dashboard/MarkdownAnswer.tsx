@@ -44,13 +44,15 @@ function CitationChips({
           <button
             key={`c-${id}-${i}`}
             type="button"
+            disabled={!src}
+            title={src ? src.name + (src.pageNumber ? " · Page " + src.pageNumber : "") : "Source unavailable"}
             onClick={() => ctx.onJumpToSource(id)}
             className={cn(
-              "mx-[2px] inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] px-[3px] align-baseline",
-              "border border-accent-border bg-accent-subtle font-mono text-[10.5px] font-medium text-accent",
-              "transition-colors duration-150 hover:bg-accent hover:text-accent-on",
+              "mx-[2px] inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[4px] px-[3px] align-baseline",
+              "border border-accent-border bg-accent-subtle text-xs font-semibold workspace-link",
+              "transition-colors duration-150 hover:bg-card hover:underline",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
-              !src && "opacity-50",
+              !src && "cursor-default opacity-50",
             )}
             aria-label={src ? `Source ${id}: ${src.name}` : `Source ${id}`}
           >

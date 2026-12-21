@@ -6,7 +6,7 @@ import { Sidebar } from "./Sidebar";
 import { ChatHistoryPane } from "./ChatHistoryPane";
 import { useLocalStorageState } from "@/lib/use-local-storage-state";
 import { cn } from "@/lib/utils";
-import type { BackendCollectionSummary } from "@/lib/api";
+import type { BackendCollectionSummary, StorageUsage } from "@/lib/api";
 
 /* -------------------------------------------------------------------------- */
 /* Mobile drawer coordination — ChatThread / EmptyAsk read this context to    */
@@ -45,11 +45,13 @@ export function AskShell({
   user,
   initialChats,
   initialCollections = [],
+  storage,
   children,
 }: {
   user: { name: string; email: string };
   initialChats: ChatSummary[];
   initialCollections?: BackendCollectionSummary[];
+  storage?: StorageUsage;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -93,6 +95,7 @@ export function AskShell({
       <div className="min-h-screen bg-bg">
         <Sidebar
           active="ask"
+          storage={storage}
           onNavigate={onNavigate}
           onOpenPalette={() => router.push("/dashboard/search")}
           onOpenUpload={() => router.push("/dashboard?new=upload")}
@@ -118,7 +121,7 @@ export function AskShell({
             mobileOpen={historyMobileOpen}
             onMobileClose={() => setHistoryMobileOpen(false)}
           />
-          <main className="@container min-h-screen min-w-0 flex-1 bg-bg md:border-l md:border-line/70">
+          <main className="@container min-h-screen min-w-0 flex-1 bg-bg">
             {children}
           </main>
         </div>

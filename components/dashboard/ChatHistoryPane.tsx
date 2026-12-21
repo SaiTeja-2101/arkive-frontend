@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Search } from "lucide-react";
+import { Ellipsis, History, MessageSquare, PanelLeftClose, PanelLeftOpen, Pencil, Search, SquarePen, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
 import { useIsMobile } from "@/lib/use-is-mobile";
@@ -41,7 +41,7 @@ const BUCKET_ORDER: DateBucket[] = [
 /* History pane — middle column                                                */
 /* -------------------------------------------------------------------------- */
 
-export const HISTORY_WIDTH = 300;
+export const HISTORY_WIDTH = 260;
 export const HISTORY_WIDTH_COLLAPSED = 56;
 
 function relativeTime(iso: string, now = new Date()): string {
@@ -101,6 +101,7 @@ export function ChatHistoryPane({
   const [chats, setChats] = useState<ChatSummary[]>(initialChats);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
 
   // Subscribe to refresh signals from ChatThread (stream `done`, etc.)
   useSyncExternalStore(
@@ -136,7 +137,7 @@ export function ChatHistoryPane({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return chats;
-    return chats.filter((c) => c.title.toLowerCase().includes(q));
+    return chats.filter((c) => c.title.toLowerCase().includes(q) || c.preview?.toLowerCase().includes(q));
   }, [chats, query]);
 
   const grouped: GroupedChats<ChatSummary> = useMemo(
@@ -147,11 +148,13 @@ export function ChatHistoryPane({
   const onNewChat = useCallback(async () => {
     if (busy) return;
     setBusy(true);
+    setFailure("");
     try {
       const { id } = await apiFetch<{ id: string }>("/api/chats", {
         method: "POST",
         body: JSON.stringify({}),
       });
+      setQuery("");
       // Optimistic insert so the row exists immediately.
       const now = new Date().toISOString();
       setChats((prev) => [
@@ -167,6 +170,7 @@ export function ChatHistoryPane({
       router.push(`/dashboard/ask/${id}`);
       onMobileClose?.();
     } catch (err) {
+      setFailure("Couldn’t start a chat. Please try again.");
       console.error("[history] new chat failed", err);
     } finally {
       setBusy(false);
@@ -175,12 +179,14 @@ export function ChatHistoryPane({
 
   const onDelete = useCallback(
     async (id: string) => {
+      setFailure("");
       // Optimistic remove.
       setChats((prev) => prev.filter((c) => c.id !== id));
       try {
         await apiFetch(`/api/chats/${id}`, { method: "DELETE" });
         if (activeId === id) router.push("/dashboard/ask");
       } catch (err) {
+        setFailure("Couldn’t delete the chat. Please try again.");
         console.error("[history] delete failed", err);
         void refetch();
       }
@@ -192,6 +198,7 @@ export function ChatHistoryPane({
     async (id: string, title: string) => {
       const trimmed = title.trim().slice(0, 120);
       if (!trimmed) return;
+      setFailure("");
       setChats((prev) =>
         prev.map((c) => (c.id === id ? { ...c, title: trimmed } : c)),
       );
@@ -201,12 +208,14 @@ export function ChatHistoryPane({
           body: JSON.stringify({ title: trimmed }),
         });
         triggerChatListRefresh();
+        if (activeId === id) router.refresh();
       } catch (err) {
+        setFailure("Couldn’t rename the chat. Please try again.");
         console.error("[history] rename failed", err);
         void refetch();
       }
     },
-    [refetch],
+    [refetch, activeId, router],
   );
 
   const hasResults = filtered.length > 0;
@@ -256,7 +265,7 @@ export function ChatHistoryPane({
           width: effectiveCollapsed ? HISTORY_WIDTH_COLLAPSED : HISTORY_WIDTH,
         }}
         className={cn(
-          "flex shrink-0 flex-col border-r border-line bg-surface",
+          "atlas-history flex shrink-0 flex-col border-r border-line bg-surface",
           // Desktop: sticky column inside the AskShell flex layout.
           "lg:sticky lg:top-0 lg:h-dvh",
           // Mobile: fixed overlay drawer at z-50, slides in via translate.
@@ -266,121 +275,35 @@ export function ChatHistoryPane({
           mobileOpen ? "max-lg:translate-x-0" : "max-lg:invisible max-lg:-translate-x-full",
         )}
       >
-      {/* Header */}
-      <div
-        className={cn(
-          "flex flex-col gap-2 border-b border-line pb-3 pt-2",
-          effectiveCollapsed ? "items-center px-2" : "px-4",
-        )}
-      >
-        <div
-          className={cn(
-            "flex items-center",
-            effectiveCollapsed ? "justify-center" : "justify-between",
-          )}
-        >
-          {!effectiveCollapsed && (
-            <p className="text-[13px] font-semibold">
-              Chats
-            </p>
-          )}
+      <div className={cn("flex shrink-0 flex-col gap-2 border-b border-line pb-3", effectiveCollapsed ? "items-center px-2" : "px-3")}>
+        <div className="flex h-14 items-center justify-between">
+          {!effectiveCollapsed && <h2 className="flex items-center gap-2 pl-1 text-sm font-semibold"><History size={16} className="text-muted" />Chats</h2>}
           {drawerOpen && <button ref={closeRef} type="button" onClick={onMobileClose}
-            aria-label="Close chats" className="workspace-button workspace-icon"><span aria-hidden="true">×</span></button>}
+            aria-label="Close chats" className="workspace-button workspace-icon"><X size={18} /></button>}
           {onToggleCollapse && !isMobile && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
+            <button type="button" onClick={onToggleCollapse}
               aria-label={effectiveCollapsed ? "Expand chats" : "Collapse chats"}
               title={effectiveCollapsed ? "Expand chats" : "Collapse chats"}
-              className={cn(
-                "inline-grid h-7 w-7 place-items-center rounded-md outline-none",
-                "text-muted transition-colors duration-150",
-                "hover:bg-card hover:text-heading",
-                "focus-visible:ring-2 focus-visible:ring-accent/40",
-              )}
-            >
-              <motion.svg
-                viewBox="0 0 24 24"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.7}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                animate={{ rotate: effectiveCollapsed ? 180 : 0 }}
-                transition={{ duration: 0.22, ease: EASE }}
-              >
-                <path d="M14 6l-6 6 6 6" />
-              </motion.svg>
+              className="workspace-button workspace-icon">
+              {effectiveCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
           )}
         </div>
-
-        {effectiveCollapsed ? (
-          <button
-            type="button"
-            onClick={onNewChat}
-            disabled={busy}
-            aria-label="New chat"
-            title="New chat (N)"
-            className="workspace-button workspace-icon"
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "grid size-5 place-items-center rounded bg-card text-muted",
-              )}
-            >
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onNewChat}
-            disabled={busy}
-            className="workspace-button w-full"
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "grid size-5 place-items-center rounded bg-card text-muted",
-              )}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="12"
-                height="12"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </span>
-            <span className="flex-1 text-left text-[13px] font-medium text-heading">
-              New chat
-            </span>
-            <span className="font-mono text-[11px] tracking-tight text-muted">
-              N
-            </span>
-          </button>
-        )}
-
-        {/* Search — hidden in effectiveCollapsed mode */}
+        <button type="button" onClick={onNewChat} disabled={busy} aria-label="New chat" title="New chat"
+          className={cn("workspace-button workspace-primary", effectiveCollapsed && "atlas-new-compact")}>
+          <SquarePen size={16} aria-hidden="true" />
+          {!effectiveCollapsed && (busy ? "Opening…" : "New chat")}
+        </button>
+        {failure && <p role="alert" className="workspace-meta wrap-anywhere">{failure}</p>}
         {!effectiveCollapsed && (
           <div
-            className="workspace-input-shell"
+            className="workspace-input-shell atlas-history-search"
           >
             <Search size={14} strokeWidth={1.7} className="text-muted" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a chat…"
+              placeholder="Search chats"
               aria-label="Find a chat"
               className={cn(
                 "flex-1 bg-transparent outline-none",
@@ -420,7 +343,7 @@ export function ChatHistoryPane({
         )}
 
         {effectiveCollapsed ? (
-          // Compact: show recent chats as small dots/dashes (top 12 only)
+          // Keep the rail usable by touch and keyboard.
           <ul className="mt-3 flex flex-col items-center gap-1">
             {filtered.slice(0, 12).map((c) => (
               <li key={c.id}>
@@ -429,14 +352,8 @@ export function ChatHistoryPane({
                   onClick={() => handleSelect(c.id)}
                   title={c.title}
                   aria-label={c.title}
-                  className={cn(
-                    "block h-1.5 w-6 rounded-full outline-none transition-colors duration-150",
-                    c.id === activeId
-                      ? "bg-accent"
-                      : "bg-line hover:bg-line-strong",
-                    "focus-visible:ring-2 focus-visible:ring-accent/40",
-                  )}
-                />
+                  className={cn("workspace-button workspace-icon", c.id === activeId && "workspace-toggle-selected")}
+                ><MessageSquare size={15} aria-hidden="true" /></button>
               </li>
             ))}
           </ul>
@@ -445,7 +362,7 @@ export function ChatHistoryPane({
             const rows = grouped[bucket];
             if (rows.length === 0) return null;
             return (
-              <div key={bucket} className="mt-4 first:mt-1">
+              <div key={bucket} className="mt-4 first:mt-3">
                 <p className="workspace-meta px-2 pb-1.5 pt-1 font-medium">
                   {BUCKET_LABELS[bucket]}
                 </p>
@@ -497,10 +414,26 @@ function ChatRow({
   onRename: (title: string) => void | Promise<void>;
   onDelete: () => void | Promise<void>;
 }) {
-  const reduceMotion = useReducedMotion();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(chat.title);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [actions, setActions] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!actions && !confirmingDelete) return;
+    function closeOutside(event: Event) {
+      if (row.current?.contains(event.target as Node)) return;
+      setActions(false);
+      setConfirmingDelete(false);
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [actions, confirmingDelete]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -528,168 +461,62 @@ function ChatRow({
   };
 
   const time = relativeTime(chat.lastMessageAt);
-  const previewText = chat.preview?.trim() ?? "";
-  const showPreview =
-    !editing && previewText.length > 0 && previewText !== chat.title;
-
+  const preview = chat.preview?.trim();
+  const showPreview = preview && preview.toLowerCase() !== chat.title.trim().toLowerCase();
+  function dismiss() {
+    setActions(false);
+    setConfirmingDelete(false);
+    trigger.current?.focus();
+  }
   return (
-    <div
-      className={cn(
-        "group relative flex items-start gap-1.5 rounded-md px-2 py-2",
-        "transition-colors duration-150",
-        active ? "bg-card text-heading" : "hover:bg-card/60",
-      )}
-    >
+    <div ref={row} onKeyDown={(event) => {
+      if (event.key === "Escape" && (actions || confirmingDelete)) {
+        event.preventDefault();
+        dismiss();
+      }
+    }} className={cn("rounded-lg px-2 py-1.5 transition-colors duration-150", active ? "bg-card" : "hover:bg-card/60")}>
       {editing ? (
-        <form onSubmit={commitRename} className="flex-1">
-          <input
-            ref={inputRef}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => commitRename()}
-            onKeyDown={onKey}
-            className={cn(
-              "block w-full rounded bg-bg/60 px-1.5 py-0.5 outline-none",
-              "font-body text-[13.5px] tracking-[-0.005em] text-heading",
-              "ring-1 ring-accent/40",
-            )}
-          />
+        <form onSubmit={commitRename}>
+          <input aria-label="Rename chat" ref={inputRef} value={draft} maxLength={120}
+            onChange={(e) => setDraft(e.target.value)} onBlur={() => commitRename()} onKeyDown={onKey}
+            className="workspace-text-input w-full text-[13px]" />
         </form>
       ) : (
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-current={active ? "page" : undefined}
-          className={cn(
-            "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded text-left outline-none",
-            "focus-visible:ring-2 focus-visible:ring-accent/40",
-          )}
-        >
-          <span className="flex w-full items-baseline gap-2">
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate font-body text-[13.5px] tracking-[-0.005em]",
-                active ? "text-heading" : "text-fg group-hover:text-heading",
-              )}
-            >
-              {chat.title}
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => { setActions(false); setConfirmingDelete(false); onSelect(); }}
+            aria-current={active ? "page" : undefined} title={chat.title}
+            className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 text-left">
+            <span className="flex w-full items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{chat.title}</span>
+              <span className="workspace-meta shrink-0 tabular-nums">{time}</span>
             </span>
-            <span
-              className={cn(
-                "shrink-0 font-mono text-[10.5px] tabular-nums leading-none",
-                active ? "text-fg/70" : "text-muted",
-              )}
-            >
-              {time}
-            </span>
-          </span>
-          {showPreview && (
-            <span
-              className={cn(
-                "w-full truncate font-body text-[12px] leading-[1.4]",
-                active ? "text-fg/65" : "text-muted/85",
-              )}
-            >
-              {previewText}
-            </span>
-          )}
-        </button>
-      )}
-
-      {/* Hover actions */}
-      {!editing && !confirmingDelete && (
-        <div
-          className={cn(
-            "flex items-center gap-0.5",
-            "lg:opacity-0 transition-opacity duration-150",
-            "group-hover:opacity-100 focus-within:opacity-100",
-            active && "opacity-100",
-          )}
-        >
-          <RowIconButton
-            ariaLabel="Rename"
-            onClick={() => { setDraft(chat.title); setEditing(true); }}
-            icon={
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 20h4l10-10-4-4L4 16v4z" />
-                <path d="M14 6l4 4" />
-              </svg>
-            }
-          />
-          <RowIconButton
-            ariaLabel="Delete"
-            onClick={() => setConfirmingDelete(true)}
-            icon={
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 7h14" />
-                <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" />
-                <path d="M6.5 7l.9 12a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12" />
-              </svg>
-            }
-          />
+            <span className="workspace-meta block w-full truncate">{showPreview ? preview : chat.messageCount === 0 ? "No messages yet" :
+              chat.messageCount + (chat.messageCount === 1 ? " message" : " messages")}</span>
+          </button>
+          <button type="button" ref={trigger} aria-label={"Chat options for " + chat.title}
+            aria-expanded={actions || confirmingDelete} onClick={() => actions || confirmingDelete ? dismiss() : setActions(true)}
+            className="workspace-button workspace-icon"><Ellipsis size={16} /></button>
         </div>
       )}
-
+      {actions && (
+        <div className="mt-1 flex items-center gap-1 border-t border-line pt-1">
+          <button type="button" className="workspace-button workspace-quiet" onClick={() => {
+            setDraft(chat.title); setEditing(true); setActions(false);
+          }}><Pencil size={14} />Rename</button>
+          <button type="button" className="workspace-button workspace-quiet workspace-danger"
+            onClick={() => { setActions(false); setConfirmingDelete(true); }}><Trash2 size={14} />Delete</button>
+        </div>
+      )}
       {confirmingDelete && (
-        <motion.div
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.14, ease: EASE }}
-          className="flex items-center gap-1"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmingDelete(false);
-              void onDelete();
-            }}
-            className={cn(
-              "inline-flex h-6 items-center rounded px-2 outline-none",
-              "bg-accent font-body text-[11.5px] font-medium text-accent-on",
-              "transition-colors duration-150 hover:bg-accent-hover",
-            )}
-          >
-            Delete
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmingDelete(false)}
-            className={cn(
-              "inline-flex h-6 items-center rounded px-2 outline-none",
-              "border border-line bg-card font-body text-[11.5px] text-fg",
-              "hover:bg-card/70",
-            )}
-          >
-            Cancel
-          </button>
-        </motion.div>
+        <div className="pb-1">
+          <p className="mb-2 mt-1 text-[13px]">Delete this chat permanently?</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={dismiss} className="workspace-button">Cancel</button>
+            <button type="button" onClick={() => { setConfirmingDelete(false); void onDelete(); }}
+              className="workspace-button workspace-danger">Delete</button>
+          </div>
+        </div>
       )}
     </div>
-  );
-}
-
-function RowIconButton({
-  ariaLabel,
-  onClick,
-  icon,
-}: {
-  ariaLabel: string;
-  onClick: () => void;
-  icon: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={ariaLabel}
-      className={cn(
-        "inline-grid h-6 w-6 place-items-center rounded outline-none",
-        "text-muted transition-colors duration-150",
-        "hover:bg-bg/60 hover:text-heading",
-        "focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:opacity-100",
-      )}
-    >
-      {icon}
-    </button>
   );
 }

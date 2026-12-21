@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { serverApiFetch } from "@/lib/server-api";
 import { AskShell, type ChatSummary } from "@/components/dashboard/AskShell";
-import type { BackendCollectionSummary } from "@/lib/api";
+import type { BackendCollectionSummary, StorageUsage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +30,9 @@ export default async function AskLayout({
 
   let initialChats: ChatSummary[] = [];
   let initialCollections: BackendCollectionSummary[] = [];
+  let storage: StorageUsage | undefined;
   if (session?.access_token) {
-    const [chatsResult, collectionsResult] = await Promise.allSettled([
+    const [chatsResult, collectionsResult, storageResult] = await Promise.allSettled([
       serverApiFetch<{ chats: ChatSummary[] }>(
         "/api/chats",
         session.access_token,
@@ -40,7 +41,9 @@ export default async function AskLayout({
         "/api/collections",
         session.access_token,
       ),
+      serverApiFetch<StorageUsage>("/api/storage", session.access_token),
     ]);
+    if (storageResult.status === "fulfilled") storage = storageResult.value;
     if (chatsResult.status === "fulfilled") {
       initialChats = chatsResult.value.chats ?? [];
     }
@@ -52,6 +55,7 @@ export default async function AskLayout({
   return (
     <AskShell
       user={{ name: fullName, email }}
+      storage={storage}
       initialChats={initialChats}
       initialCollections={initialCollections}
     >

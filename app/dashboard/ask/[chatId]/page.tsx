@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { serverApiFetch } from "@/lib/server-api";
 import { ChatThread, type ChatMessage } from "@/components/dashboard/ChatThread";
+import type { BackendFile } from "@/lib/api";
 import { buildPromptSuggestions } from "@/lib/prompt-suggestions";
 import type { FileChatScope } from "@/components/dashboard/FileChatSource";
 
@@ -18,13 +19,7 @@ type ChatDetail = {
   messages: ChatMessage[];
 };
 
-type FilesBody = {
-  files: Array<{
-    id: string;
-    name: string;
-    createdAt: string;
-  }>;
-};
+type FilesBody = { files: BackendFile[] };
 
 export default async function ChatPage({
   params,
@@ -54,8 +49,8 @@ export default async function ChatPage({
     redirect("/dashboard/ask");
   }
 
-  let suggestions: string[] = buildPromptSuggestions([]);
-  if (!detail.chat.scope) {
+  let suggestions: ReturnType<typeof buildPromptSuggestions> | undefined;
+  if (!detail.chat.scope && detail.messages.length === 0 && !q) {
     try {
       const filesBody = await serverApiFetch<FilesBody>(
         "/api/files",
@@ -63,7 +58,7 @@ export default async function ChatPage({
       );
       suggestions = buildPromptSuggestions(filesBody.files ?? []);
     } catch {
-      // keep generic
+      // Atlas can still accept a question without suggestions.
     }
   }
 

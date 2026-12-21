@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { serverApiFetch } from "@/lib/server-api";
 import { EmptyAsk } from "@/components/dashboard/EmptyAsk";
+import type { BackendFile } from "@/lib/api";
 import { buildPromptSuggestions } from "@/lib/prompt-suggestions";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +15,7 @@ type ChatListBody = {
   }>;
 };
 
-type FilesBody = {
-  files: Array<{
-    id: string;
-    name: string;
-    createdAt: string;
-  }>;
-};
+type FilesBody = { files: BackendFile[] };
 
 export default async function AskIndexPage() {
   const supabase = await createClient();
@@ -28,7 +23,7 @@ export default async function AskIndexPage() {
     data: { session },
   } = await supabase.auth.getSession();
 
-  let suggestions: string[] = buildPromptSuggestions([]);
+  let suggestions: ReturnType<typeof buildPromptSuggestions> | undefined;
 
   if (session?.access_token) {
     // NOTE: redirect() works by throwing NEXT_REDIRECT, so it MUST live outside
@@ -54,7 +49,7 @@ export default async function AskIndexPage() {
       );
       suggestions = buildPromptSuggestions(filesBody.files ?? []);
     } catch {
-      // keep the generic suggestions
+      // Atlas can still accept a question without suggestions.
     }
   }
 

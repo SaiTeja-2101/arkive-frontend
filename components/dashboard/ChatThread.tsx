@@ -11,18 +11,19 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
-import { PanelRight } from "lucide-react";
+import { ArrowUpRight, Check, Copy, PanelRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { consumeChatStream, type SourceRef } from "@/lib/chat-stream";
 import { MarkdownAnswer } from "./MarkdownAnswer";
 import { FileDetailModal } from "./FileDetailModal";
-import { AtlasStart } from "./AtlasStart";
-import { FileTile } from "./FileBrowser";
+import { AtlasComposer } from "./AtlasComposer";
+import type { AtlasSuggestion } from "@/lib/prompt-suggestions";
+import { AtlasLabel, AtlasNavigation, AtlasStart } from "./AtlasStart";
+import { FileGlyph } from "./FileGlyph";
 import { formatBytes, kindForName, type FileItem } from "./data";
 import { triggerChatListRefresh } from "./chat-history-bus";
-import { useAskMobile } from "./AskShell";
-import { FileChatEmpty, FileChatNotice, FileChatSource, type FileChatScope } from "./FileChatSource";
+import { FileChatNotice, FileChatSource, type FileChatScope } from "./FileChatSource";
 import { PdfSourcePanel } from "./PdfSourcePanel";
 
 const EASE = [0.25, 0.1, 0.25, 1] as const;
@@ -35,11 +36,6 @@ export type ChatMessage = {
   createdAt: string;
 };
 
-const DEFAULT_SUGGESTIONS = [
-  "Summarize my most recent file in two sentences.",
-  "What programming languages am I familiar with?",
-  "Which files mention deadlines or due dates?",
-];
 
 const FILE_CHAT_ERRORS: Record<string, string> = {
   ai_daily_limit: "Today’s AI allowance is used up. Try again after the daily reset.",
@@ -61,19 +57,18 @@ export function ChatThread({
   title: initialTitle,
   initialMessages,
   initialQuestion,
-  suggestions = DEFAULT_SUGGESTIONS,
+  suggestions,
   scope = null,
 }: {
   chatId: string;
   title: string;
   initialMessages: ChatMessage[];
   initialQuestion: string | null;
-  suggestions?: string[];
+  suggestions?: AtlasSuggestion[];
   scope?: FileChatScope | null;
 }) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const askMobile = useAskMobile();
   const scoped = scope !== null;
   const scopeStatus = scope?.status;
   const fileBlocked = scoped && scopeStatus !== "ready";
@@ -98,7 +93,7 @@ export function ChatThread({
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [scoped]);
+  }, [scoped, pdfSource]);
 
   useEffect(() => {
     if (scopeStatus !== "file_processing") return;
@@ -109,6 +104,11 @@ export function ChatThread({
   }, [router, scopeStatus]);
 
   const [title, setTitle] = useState(initialTitle);
+  const [serverTitle, setServerTitle] = useState(initialTitle);
+  if (initialTitle !== serverTitle) {
+    setServerTitle(initialTitle);
+    setTitle(initialTitle);
+  }
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initialTitle);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -225,8 +225,8 @@ export function ChatThread({
 
   // Focus the composer when there are no messages yet.
   useEffect(() => {
-    if (messages.length === 0 && !inflight) {
-      inputRef.current?.focus();
+    if (messages.length === 0 && !inflight && window.matchMedia("(min-width: 768px)").matches) {
+      inputRef.current?.focus({ preventScroll: true });
     }
   }, [messages.length, inflight]);
 
@@ -373,7 +373,7 @@ export function ChatThread({
                       `/api/chats/${chatId}`,
                     );
                     const t = body.chat?.title;
-                    if (t && t !== "New chat") {
+                    if (t && t !== "New chat" && titleRef.current === "New chat") {
                       setTitle(t);
                       triggerChatListRefresh();
                       return;
@@ -426,7 +426,7 @@ export function ChatThread({
   );
 
   const onComposerKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       if (!isStreaming) {
         const q = draft;
@@ -460,6 +460,7 @@ export function ChatThread({
         });
         triggerChatListRefresh();
       } catch (err) {
+        setTitle(title);
         console.error("[chat] rename failed", err);
       }
     },
@@ -480,6 +481,11 @@ export function ChatThread({
   const lastMessage = messages.at(-1);
   const retryingSavedQuestion = !scoped && lastMessage?.role === "user" && lastMessage.content === inflight?.question;
 
+  const start = showEmptyState && !fileBlocked;
+  const composer = <AtlasComposer inputRef={inputRef} draft={draft} onChange={setDraft}
+    onKeyDown={onComposerKey} onSubmit={onSubmit} busy={isStreaming} blocked={fileBlocked}
+    fileName={scope ? scope.name || title : undefined} followUp={!start} />;
+
   // Aggregate context for the title-bar metadata strip:
   //   N turns  = number of user messages in this chat
   //   M sources = unique file IDs across all assistant messages' sources
@@ -494,56 +500,21 @@ export function ChatThread({
     return { turns, sources: files.size };
   }, [messages]);
 
-  const metaLabel = meta.turns === 0
-    ? null
-    : meta.sources === 0
-      ? `${meta.turns} turn${meta.turns === 1 ? "" : "s"}`
-      : `${meta.turns} turn${meta.turns === 1 ? "" : "s"} · ${meta.sources} source${meta.sources === 1 ? "" : "s"}`;
-
   return (
-    <div className="flex h-dvh min-w-0">
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* Title bar */}
-      <div className="relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:px-6">
-        {askMobile && (
-          <>
-            <button
-              type="button"
-              onClick={askMobile.openSidebar}
-              aria-label="Open menu"
-              className="workspace-button workspace-icon md:hidden"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={askMobile.openHistory}
-              aria-label="Open chats"
-              className="workspace-button workspace-icon lg:hidden"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 6h12M4 12h10M4 18h7" />
-              </svg>
-            </button>
-          </>
-        )}
-        <span className={cn("inline-flex items-center gap-1.5 text-[13px] font-medium text-muted", scoped && "hidden sm:inline-flex")}>
-          <SparkGlyph className="h-3 w-3 text-accent" />
-          Atlas
-        </span>
-        <span aria-hidden className={cn("text-muted", scoped && "hidden sm:inline")}>
-          /
-        </span>
+    <div className="atlas-thread flex h-dvh min-w-0">
+    <div className="atlas-conversation relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="atlas-topbar">
+        <AtlasNavigation />
+        <span className="atlas-brand"><AtlasLabel /><span aria-hidden="true">/</span></span>
         {scope ? (
           <div className="min-w-0 flex-1">
             <p title={scope.name ?? undefined} className="truncate font-heading text-sm font-semibold text-heading">{scope.name ?? title}</p>
-            <p className="text-[11px] text-muted">Asking this file</p>
+            <p className="workspace-meta">File chat</p>
           </div>
         ) : editingTitle ? (
-          <form onSubmit={commitTitle} className="flex-1">
+          <form onSubmit={commitTitle} className="min-w-0 flex-1">
             <input
+              aria-label="Chat title"
               ref={titleInputRef}
               value={titleDraft}
               onChange={(e) => setTitleDraft(e.target.value)}
@@ -582,33 +553,23 @@ export function ChatThread({
             <PanelRight size={17} aria-hidden />
           </button>
         )}
-        {!scoped && metaLabel && (
-          <span
-            aria-label="Conversation context"
-            className={cn(
-              "shrink-0 font-mono text-[11px] tabular-nums tracking-tight text-muted",
-              "hidden md:inline",
-            )}
-          >
-            {metaLabel}
+        {!scoped && meta.turns > 0 && (
+          <span className="atlas-count workspace-meta shrink-0 tabular-nums">
+            {meta.turns} {meta.turns === 1 ? "question" : "questions"}
+            {meta.sources > 0 && ` · ${meta.sources} ${meta.sources === 1 ? "file" : "files"}`}
           </span>
         )}
-      </div>
+      </header>
 
       {/* Scrollable body */}
       <div ref={scrollerRef} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto w-full max-w-[760px] px-5 pb-12 pt-7 sm:px-8 sm:pt-10">
+        <div className={start ? "atlas-scroll" : "atlas-messages mx-auto w-full max-w-[760px]"}>
           {scope && scope.status !== "ready" && <FileChatNotice status={scope.status} />}
-          {showEmptyState && scoped && !fileBlocked && (
-            <FileChatEmpty onSummarize={() => void send("Summarize this file")} />
-          )}
-          {showEmptyState && !scoped && (
-            <AtlasStart suggestions={suggestions}
-              onPick={(q) => {
-                setDraft("");
-                void send(q);
-              }}
-            />
+          {start && (
+            <AtlasStart suggestions={suggestions} fileName={scope ? scope.name || title : undefined}
+              onPick={(question) => { setDraft(""); void send(question); }}>
+              {composer}
+            </AtlasStart>
           )}
 
           {messages.length > 0 && (
@@ -639,14 +600,7 @@ export function ChatThread({
             >
               {/* User message */}
               {!retryingSavedQuestion && (
-                <div>
-                  <p className="text-xs font-semibold text-muted">
-                    You asked
-                  </p>
-                  <p className="workspace-question mt-1.5 whitespace-pre-wrap wrap-anywhere text-sm leading-6 text-heading">
-                    {inflight.question}
-                  </p>
-                </div>
+                <Question text={inflight.question} />
               )}
 
               {/* Three states: error, pre-delta reading, streaming answer */}
@@ -690,59 +644,9 @@ export function ChatThread({
         </div>
       </div>
 
-      {/* Composer */}
-      <form
-        onSubmit={onSubmit}
-        className="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
-      >
-        <div className="mx-auto w-full max-w-[760px]">
-          <div className="workspace-composer">
-            <textarea
-              ref={inputRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onComposerKey}
-              aria-label={scoped ? "Ask about this file" : "Ask Atlas"}
-              maxLength={2000}
-              placeholder={
-                fileBlocked ? "Questions are unavailable for this file"
-                : scoped ? "Ask about this file…"
-                : messages.length === 0 && !inflight
-                  ? "Ask anything about your files…"
-                  : "Ask a follow-up…"
-              }
-              rows={1}
-              disabled={isStreaming || fileBlocked}
-              style={{ overflowY: "hidden" }}
-              className={cn(
-                "min-w-0 flex-1 resize-none bg-transparent outline-none",
-                "font-body text-[14.5px] leading-[1.5] tracking-[-0.005em] text-heading",
-                "placeholder:text-muted",
-              )}
-            />
-            <button
-              type="submit"
-              disabled={fileBlocked || isStreaming || !draft.trim()}
-              aria-label="Send"
-              className="workspace-button workspace-primary"
-            >
-              {isStreaming ? (
-                <span
-                  aria-hidden
-                  className="block h-3 w-3 animate-spin rounded-full border border-current border-t-transparent"
-                />
-              ) : (
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              )}
-            </button>
-          </div>
-          <p className="workspace-meta mt-2 hidden sm:block">
-            Enter to send · Shift+Enter for newline
-          </p>
-        </div>
-      </form>
+      {!start && <footer className="atlas-footer">
+        <div className="mx-auto w-full max-w-[760px]">{composer}</div>
+      </footer>}
     </div>
 
       {scope && !pdfSource && (
@@ -799,122 +703,85 @@ function MessagePair({
   onShowPassage?: (s: SourceRef) => void;
   onShowPdfSource: (source: SourceRef & { pageNumber: number }) => void;
 }) {
-  const sourceRefs = useRef<Map<number, HTMLLIElement>>(new Map());
-  const jumpToSource = useCallback((id: number) => {
-    sourceRefs.current.get(id)?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
-  }, []);
+  const sources = assistant?.sources ?? [];
+  function showEvidence(source: SourceRef) {
+    if (source.pageNumber) onShowPdfSource({ ...source, pageNumber: source.pageNumber });
+    else if (onShowPassage) onShowPassage(source);
+    else onOpenSource?.(source);
+  }
 
   return (
-    <div className="flex flex-col gap-6">
-      {user && (
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-            You asked
-          </p>
-          <p className="mt-2 whitespace-pre-wrap font-body text-[15px] leading-[1.55] text-heading">
-            {user.content}
-          </p>
-        </div>
-      )}
-
+    <div className="flex min-w-0 flex-col gap-5">
+      {user && <Question text={user.content} />}
       {assistant && (
-        <div>
-          <p className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-            <SparkGlyph className="h-3 w-3 text-accent" />
-            Atlas
-          </p>
-          <div className="mt-2">
-            <MarkdownAnswer
-              text={assistant.content}
-              sources={assistant.sources ?? []}
-              onJumpToSource={(id) => {
-                const source = assistant.sources?.find((item) => item.id === id);
-                if (source?.pageNumber) onShowPdfSource({ ...source, pageNumber: source.pageNumber });
-                else if (source && onShowPassage) onShowPassage(source);
-                else jumpToSource(id);
-              }}
-              streaming={streaming}
-            />
+        <article className="min-w-0">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <AtlasLabel />
+            {!streaming && <CopyAnswer text={assistant.content} />}
           </div>
-
-          {!onShowPassage && assistant.sources && assistant.sources.length > 0 && (
-            <div className="mt-7">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-                Sources{" "}
-                <span className="text-fg/70">· {assistant.sources.length}</span>
-              </p>
-              <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {assistant.sources.map((s) => {
-                  const meta = [
-                    kindForName(s.name),
-                    s.pageNumber ? "Page " + s.pageNumber : null,
-                    typeof s.size === "number" ? formatBytes(s.size) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <li
-                      key={s.id}
-                      ref={(el) => {
-                        if (el) sourceRefs.current.set(s.id, el);
-                        else sourceRefs.current.delete(s.id);
-                      }}
-                      className="h-full"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => s.pageNumber ? onShowPdfSource({ ...s, pageNumber: s.pageNumber }) : onOpenSource?.(s)}
-                        title={`Open ${s.name}`}
-                        className={cn(
-                          "workspace-panel group flex h-full w-full flex-col gap-2.5 p-3 text-left",
-                          "bg-surface",
-                          "transition-[border-color,background-color,transform] duration-200",
-                          "hover:bg-card",
-                          "focus-visible:ring-2 focus-visible:ring-accent/40",
-                        )}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-accent-border bg-accent-subtle px-[3px] font-mono text-[10.5px] font-medium text-accent">
-                            {s.id}
-                          </span>
-                          <FileTile kind={kindForName(s.name)} size={26} />
-                          <span className="flex-1" />
-                          <svg
-                            aria-hidden
-                            viewBox="0 0 24 24"
-                            width="14"
-                            height="14"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={1.7}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="shrink-0 text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-                          >
-                            <path d="M7 17 17 7M9 7h8v8" />
-                          </svg>
-                        </div>
-                        <div className="min-w-0">
-                          <span className="block truncate font-mono text-[13px] tracking-[-0.002em] text-heading">
-                            {s.name}
-                          </span>
-                          <span className="mt-1 block truncate font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted">
-                            {meta}
-                          </span>
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
+          <div className="atlas-answer wrap-anywhere">
+            <MarkdownAnswer text={assistant.content} sources={sources} streaming={streaming}
+              onJumpToSource={(id) => {
+                const source = sources.find((entry) => entry.id === id);
+                if (source) showEvidence(source);
+              }} />
+          </div>
+          {sources.length > 0 && !streaming && (
+            <div className="mt-5">
+              <h3 className="mb-2 text-[13px] font-semibold">Sources <span className="workspace-meta ml-1">{sources.length}</span></h3>
+              <ul className="workspace-panel divide-y divide-line">
+                {sources.map((source) => (
+                  <li key={source.id}>
+                    <button type="button" onClick={() => showEvidence(source)}
+                      title={source.name}
+                      className="atlas-reference flex w-full min-w-0 items-center gap-2.5 rounded-lg p-3 text-left transition-colors duration-150 hover:bg-card">
+                      <span className="workspace-meta min-w-4 text-center tabular-nums">{source.id}</span>
+                      <FileGlyph name={source.name} size={24} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium">{source.name}</span>
+                        <span className="workspace-meta block truncate">
+                          {source.pageNumber ? <span className="workspace-link">Page {source.pageNumber}</span>
+                            : onShowPassage ? "View passage" : "Open file"}
+                          {typeof source.size === "number" && " · " + formatBytes(source.size)}
+                        </span>
+                      </span>
+                      <ArrowUpRight size={15} aria-hidden="true" className="shrink-0 text-muted" />
+                    </button>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
-        </div>
+        </article>
       )}
     </div>
+  );
+}
+
+function Question({ text }: { text: string }) {
+  return <p className="workspace-question ml-auto whitespace-pre-wrap wrap-anywhere text-sm leading-6">
+    {text}
+  </p>;
+}
+
+function CopyAnswer({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "error">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timeout = setTimeout(() => setState("idle"), 2500);
+    return () => clearTimeout(timeout);
+  }, [state]);
+  return (
+    <button type="button" className="workspace-button workspace-quiet atlas-copy" aria-label="Copy answer"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setState("copied");
+        } catch { setState("error"); }
+      }}>
+      {state === "copied" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+      <span aria-live="polite">{state === "error" ? "Copy failed" : state === "copied" ? "Copied" : "Copy"}</span>
+    </button>
   );
 }
 
@@ -941,29 +808,7 @@ function pairMessages(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Small inline constellation glyph — Atlas identity mark.                    */
-/* -------------------------------------------------------------------------- */
-function SparkGlyph({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M12 3 L13.05 10.95 L21 12 L13.05 13.05 L12 21 L10.95 13.05 L3 12 L10.95 10.95 Z" />
-      <circle cx="12" cy="12" r="0.85" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Reading indicator — shown between user submit and first answer delta.      */
-/* Two stages so the user can see retrieval as a distinct step from compose.  */
+/* Streaming progress                                                         */
 /* -------------------------------------------------------------------------- */
 function ReadingIndicator({
   stage,
@@ -978,10 +823,8 @@ function ReadingIndicator({
       : "Composing answer…";
   return (
     <div>
-      <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-        Atlas
-      </p>
-      <div className="mt-3 inline-flex items-center gap-3">
+      <div><AtlasLabel /></div>
+      <div role="status" className="mt-3 inline-flex items-center gap-3">
         <span className="inline-flex items-center gap-1.5" aria-hidden>
           <ReadingDot delay={0} />
           <ReadingDot delay={180} />

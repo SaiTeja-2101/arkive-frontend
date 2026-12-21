@@ -9,16 +9,12 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import { AtlasStart } from "./AtlasStart";
+import { AtlasComposer } from "./AtlasComposer";
+import type { AtlasSuggestion } from "@/lib/prompt-suggestions";
+import { AtlasLabel, AtlasNavigation, AtlasStart } from "./AtlasStart";
 import { apiFetch } from "@/lib/api";
 import { triggerChatListRefresh } from "./chat-history-bus";
-import { useAskMobile } from "./AskShell";
 
-const DEFAULT_SUGGESTIONS = [
-  "Summarize my most recent file in two sentences.",
-  "What programming languages am I familiar with?",
-  "Which files mention deadlines or due dates?",
-];
 
 /* -------------------------------------------------------------------------- */
 /* EmptyAsk — shown at /dashboard/ask when the user has no chats yet.          */
@@ -30,12 +26,11 @@ const DEFAULT_SUGGESTIONS = [
 /* -------------------------------------------------------------------------- */
 
 export function EmptyAsk({
-  suggestions = DEFAULT_SUGGESTIONS,
+  suggestions,
 }: {
-  suggestions?: string[];
+  suggestions?: AtlasSuggestion[];
 }) {
   const router = useRouter();
-  const askMobile = useAskMobile();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -96,47 +91,12 @@ export function EmptyAsk({
 
   return (
     <div className="flex h-dvh min-w-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 sm:px-6">
-        {askMobile && (
-          <>
-            <button
-              type="button"
-              onClick={askMobile.openSidebar}
-              aria-label="Open menu"
-              className="workspace-button workspace-icon md:hidden"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={askMobile.openHistory}
-              aria-label="Open chats"
-              className="workspace-button workspace-icon lg:hidden"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 6h12M4 12h10M4 18h7" />
-              </svg>
-            </button>
-          </>
-        )}
-        <span className="text-[13px] font-semibold">Atlas</span>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
+      <header className="atlas-topbar"><AtlasNavigation /><AtlasLabel /></header>
+      <div className="atlas-scroll min-h-0 flex-1 overflow-y-auto">
         <AtlasStart suggestions={suggestions} busy={busy} onPick={(question) => void startChat(question)}>
-          <form onSubmit={onSubmit}>
-            <div className="workspace-composer">
-              <textarea ref={inputRef} aria-label="Ask Atlas" value={draft} maxLength={2000}
-                onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey}
-                placeholder="Ask a question about your files…" rows={1} disabled={busy} />
-              <button type="submit" aria-label="Send" disabled={busy || !draft.trim()}
-                className="workspace-button workspace-primary">
-                {busy ? "Opening…" : "Send"}
-              </button>
-            </div>
-            {failed && <p role="alert" className="mt-2 text-sm text-muted">Couldn’t start a chat. Try sending again.</p>}
-          </form>
+          <AtlasComposer inputRef={inputRef} draft={draft} onChange={setDraft} onKeyDown={onKey}
+            onSubmit={onSubmit} busy={busy} />
+          {failed && <p role="alert" className="mt-2 text-sm text-muted">Couldn’t start a chat. Try sending again.</p>}
         </AtlasStart>
       </div>
     </div>

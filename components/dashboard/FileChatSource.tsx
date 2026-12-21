@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, FileText, PanelRight, X } from "lucide-react";
+import { ArrowUpRight, BookOpenText, PanelRight, X } from "lucide-react";
+import { FileGlyph } from "./FileGlyph";
 import type { RefObject } from "react";
 import type { SourceRef } from "@/lib/chat-stream";
 
@@ -34,26 +35,6 @@ export function FileChatNotice({ status }: { status: Exclude<FileChatScope["stat
   );
 }
 
-export function FileChatEmpty({ onSummarize }: { onSummarize: () => void }) {
-  return (
-    <div className="mx-auto flex max-w-md flex-col items-center px-1 py-16 text-center sm:py-24">
-      <span className="grid size-10 place-items-center rounded-lg border border-line bg-surface text-muted">
-        <FileText size={26} strokeWidth={1.45} aria-hidden />
-      </span>
-      <h1 className="workspace-title mt-4">Ask about this file</h1>
-      <p className="mt-3 max-w-xs text-sm leading-6 text-fg">Find a specific detail or ask for an explanation. Citations open the passages behind each answer.</p>
-      <button
-        type="button"
-        onClick={onSummarize}
-        className="workspace-button workspace-primary mt-5"
-      >
-        Summarize this file
-        <ArrowRight size={16} aria-hidden />
-      </button>
-    </div>
-  );
-}
-
 export function FileChatSource({
   scope,
   passage,
@@ -69,13 +50,11 @@ export function FileChatSource({
 }) {
   const body = (
     <>
-      <div className="border-b border-line px-5 pb-5 pt-5">
+      <div className="max-h-[48%] overflow-y-auto border-b border-line p-5">
         <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-card text-accent">
-            <FileText size={18} strokeWidth={1.55} aria-hidden />
-          </span>
+          <FileGlyph name={scope.name ?? ""} size={32} />
           <div className="min-w-0">
-            <p className="break-words text-sm font-semibold leading-5 text-heading">{scope.name ?? "Unavailable file"}</p>
+            <p className="wrap-anywhere text-sm font-semibold leading-5 text-heading">{scope.name ?? "Unavailable file"}</p>
             {scope.status !== "ready" && <p className="mt-0.5 text-xs text-muted">{FILE_CHAT_STATUS[scope.status]}</p>}
           </div>
         </div>
@@ -83,7 +62,7 @@ export function FileChatSource({
           <button
             type="button"
             onClick={onOpenFile}
-            className="workspace-button mt-4"
+            className="workspace-button mt-4 w-full"
           >
             Open file <ArrowUpRight size={14} aria-hidden />
           </button>
@@ -98,12 +77,15 @@ export function FileChatSource({
               </span>
               <p className="text-sm font-semibold text-heading">Cited passage</p>
             </div>
-            <blockquote className="mt-4 whitespace-pre-wrap break-words border-l-2 border-accent-border pl-4 text-sm leading-6 text-fg">
+            <blockquote className="atlas-passage">
               {passage.snippets.join("\n\n")}
             </blockquote>
           </>
         ) : (
-          <p className="text-sm leading-6 text-muted">Select a citation in an answer to read its passage here.</p>
+          <div className="flex flex-col items-center gap-3 py-8 text-center text-muted">
+            <BookOpenText size={26} strokeWidth={1.5} aria-hidden="true" />
+            <p className="max-w-[210px] text-[13px] leading-5">Select a citation in an answer to read its passage here.</p>
+          </div>
         )}
       </div>
     </>
@@ -111,7 +93,7 @@ export function FileChatSource({
 
   return (
     <>
-      <aside ref={panelRef} aria-label="Chat source" className="hidden min-h-0 w-[280px] shrink-0 flex-col border-l border-line bg-surface @min-[760px]:flex">
+      <aside ref={panelRef} aria-label="Chat source" className="hidden min-h-0 w-[clamp(260px,32%,360px)] shrink-0 flex-col border-l border-line bg-surface @min-[760px]:flex">
         <h2 className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line/70 px-5 font-heading text-sm font-semibold text-heading">
           <PanelRight size={16} strokeWidth={1.65} className="text-accent" aria-hidden /> Source
         </h2>
