@@ -483,12 +483,13 @@
   .library-intro { max-width: 100%; padding-bottom: 46px; }
   .library-coast { height: 60px; }
   .library-intro:has(+ .library-actions) { padding-bottom: 0; }
-  .library-intro:has(+ .library-actions) .library-coast { display: none; }
+  .library-intro:has(+ .library-actions nav) .library-coast { display: none; }
+  .library-intro:has(+ .library-actions > button) .library-coast { height: min(60px, 16cqw); }
 }
 @media (max-width: 767px) {
   .library-heading { padding: 16px; }
 }
-.search-start.home-search { padding-block: 40px 155px; background: var(--bg-surface); --sky-paper: var(--bg-surface); }
+.search-start.home-search { padding-block: 40px clamp(70px, 19vw, 155px); background: var(--bg-surface); --sky-paper: var(--bg-surface); }
 .search-start .home-headland { height: min(125px, 28cqw); right: 0; mask-image: linear-gradient(to right, transparent, #000 44%); }
 @container (max-width: 600px) {
   .search-start nav { gap: 6px; }
@@ -525,4 +526,36 @@
   .settings-choice svg { display: none; }
   .settings-choice { font-size: 12px; padding: 4px; }
   .theme-sample { height: 44px; }
+}
+
+@media (max-width: 767px) {
+  .workspace-search-toolbar > [role=group] {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace-search-toolbar button[aria-haspopup=listbox] {
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  .workspace-search-toolbar > [role=group] > div:has(> button[aria-haspopup=dialog]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-column: 1 / -1;
+  }
+  .workspace-search-toolbar > [role=group]:not(:has(> button)) > div:has(> button[aria-haspopup=dialog]) {
+    grid-column: auto;
+    gap: 4px;
+  }
+  .workspace-search-toolbar button[aria-haspopup=dialog] { padding-inline: 5px; }
+}
+@media (max-width: 420px) {
+  .workspace-search-toolbar button[aria-haspopup=listbox] svg:first-child,
+  .workspace-search-toolbar button[aria-haspopup=dialog]:first-child svg { display: none; }
+}
+@media (max-width: 360px) {
+  .workspace-search-toolbar > [role=group] .workspace-button { font-size: 12px; }
+  .library-actions nav .workspace-button { padding-inline: 8px; }
 }

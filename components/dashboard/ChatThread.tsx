@@ -180,7 +180,7 @@ export function ChatThread({
   // New message pair → one smooth scroll to the bottom.
   useEffect(() => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el || messages.length === 0) return;
     el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
   }, [messages.length, reduceMotion]);
 

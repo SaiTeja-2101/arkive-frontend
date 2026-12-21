@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -35,10 +36,12 @@ function EmptyState({
   title,
   note,
   glyph,
+  action,
 }: {
   title: React.ReactNode;
   note: string;
   glyph?: React.ReactNode;
+  action?: React.ReactNode;
 }) {
   return (
     <div className="workspace-panel mt-6 grid justify-items-center gap-2.5 px-5 py-12 text-center">
@@ -59,6 +62,7 @@ function EmptyState({
       <p className="max-w-[360px] font-body text-[13.5px] leading-[1.55] text-muted">
         {note}
       </p>
+      {action}
     </div>
   );
 }
@@ -140,15 +144,16 @@ export function RecentView({
 
   return (
     <section>
-      <ViewHeader title="Recent" description="Files you’ve opened, most recent first." />
+      <ViewHeader title="Recent" description="Files you’ve opened or uploaded, most recent first." />
       {files === null ? (
         <LoadingRows />
       ) : files === "error" ? (
         <ListError onRetry={() => setReloadKey((value) => value + 1)} />
       ) : files.length === 0 ? (
         <EmptyState
-          title="Nothing opened yet"
-          note="Open a file and it shows up here, most-recent first."
+          title="No recent files"
+          note="Upload a file to get started."
+          action={<Link className="workspace-button mt-2" href="/dashboard?new=upload">Upload files</Link>}
         />
       ) : (
         <motion.ul
@@ -224,6 +229,7 @@ export function SharedView({
         <EmptyState
           title="Nothing shared yet"
           note="Open a file and choose Share to create a link. You can manage active links here."
+          action={<Link className="workspace-button mt-2" href="/dashboard/search">Find a file</Link>}
           glyph={
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
               <circle cx="18" cy="5" r="2.5" />

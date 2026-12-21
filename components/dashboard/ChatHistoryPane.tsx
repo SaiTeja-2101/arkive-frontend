@@ -92,13 +92,17 @@ export function ChatHistoryPane({
     const trigger = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    closeRef.current?.focus({ preventScroll: true });
+    // The sliding panel is still inert until React finishes updating the aside.
+    const frame = requestAnimationFrame(() => {
+      if (!drawerRef.current?.contains(document.activeElement)) closeRef.current?.focus({ preventScroll: true });
+    });
     // Keep Escape available if a control lost focus while the drawer changed.
     function closeOnEscape(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape" && !event.defaultPrevented) closeRef.current?.click();
     }
     document.addEventListener("keydown", closeOnEscape);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener("keydown", closeOnEscape);
       document.body.style.overflow = overflow;
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });

@@ -160,7 +160,7 @@ export function SearchWorkspace() {
               name="q"
               aria-label="Search files and contents"
               defaultValue={q}
-              placeholder="Search files and contents"
+              placeholder="Name or phrase"
               maxLength={SEARCH_QUERY_LIMIT}
             />
           </div>
