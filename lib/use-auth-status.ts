@@ -6,12 +6,13 @@ import { createClient } from "@/lib/supabase/client";
 /** Kick off Google OAuth, returning to `next` after the callback. */
 export async function signInWithGoogle(next = "/dashboard"): Promise<void> {
   const supabase = createClient();
-  await supabase.auth.signInWithOAuth({
+  const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
       redirectTo: `${window.location.origin}/auth/callback?next=${next}`,
     },
   });
+  if (error) throw error;
 }
 
 export type AuthStatus = "loading" | "in" | "out";
