@@ -201,6 +201,14 @@ export function useUploadLifecycle(ownerId: string, {
         keep({}, { stage: "error", retryable: false, message: "This file is no longer available." });
         return;
       }
+      if (error instanceof Error && error.message === "storage_quota_exceeded") {
+        keep({}, { stage: "error", message: "This upload would exceed your 5 GB limit. Delete files permanently or try a smaller file." });
+        return;
+      }
+      if (error instanceof Error && error.message === "rate_limited") {
+        keep({}, { stage: "error", message: "Too many requests. Wait before retrying." });
+        return;
+      }
       const message = record.job.step === "organizing" ? "File is ready. Couldn’t add it to the collection."
         : record.committedId ? "Could not check processing."
         : "Upload could not finish.";

@@ -308,7 +308,9 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
       setError(
         (e as Error).message === "duplicate_exists"
           ? "An identical file already exists, so this copy can't be restored."
-          : "Couldn't restore that file.",
+          : (e as Error).message === "file_unavailable"
+            ? "The stored file is unavailable. This item is still in Trash."
+            : "Couldn't restore that file.",
       );
     } finally {
       setBusyId(null);
@@ -323,8 +325,12 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
       setFiles((prev) => prev?.filter((f) => f.id !== id) ?? null);
       setConfirmPurge(null);
       onChanged?.();
-    } catch {
-      setError("Couldn't permanently delete that file.");
+    } catch (e) {
+      if ((e as Error).message === "storage_cleanup_unavailable") {
+        setError("Storage couldn’t confirm deletion. The item is still in Trash. Try again shortly.");
+      } else {
+        setError("Couldn't permanently delete that file.");
+      }
     } finally {
       setBusyId(null);
     }

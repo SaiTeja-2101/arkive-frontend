@@ -38,6 +38,7 @@ export type ChatMessage = {
 
 
 const FILE_CHAT_ERRORS: Record<string, string> = {
+  rate_limited: "You’ve reached the Atlas request limit. Wait a little before trying again.",
   ai_daily_limit: "Today’s AI allowance is used up. Try again after the daily reset.",
   ai_unavailable: "AI is temporarily unavailable. Try your question again in a moment.",
   file_unavailable: "This file is unavailable.",

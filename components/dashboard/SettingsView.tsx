@@ -258,7 +258,7 @@ function StorageCard() {
         <span className="font-medium text-heading">{storage ? pct > 0 && pct < 0.1 ? "Over 99.9% free" : (100 - pct).toFixed(1) + "% free" : "Checking usage"}</span>
         <span className="text-muted">
           {" · "}
-          {storage ? formatBytes(storage.quotaBytes - storage.usedBytes) : "—"} available
+          {storage ? formatBytes(Math.max(0, storage.quotaBytes - storage.usedBytes)) : "—"} available
         </span>
       </p>
 
