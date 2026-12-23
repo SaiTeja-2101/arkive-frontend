@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { ArrowDownToLine, ArrowUpRight, Check, ExternalLink, FileWarning, Link2, Link2Off, Moon, RefreshCw, Sun } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, Check, ExternalLink, Ellipsis, FileWarning, Info, Link2, Link2Off, Moon, RefreshCw, Sun, X } from "lucide-react";
 import { getPublicShare, type PublicShare } from "@/lib/api";
 import { getPreviewKind } from "@/lib/preview-formats";
 import { FileGlyph } from "@/components/dashboard/FileGlyph";
@@ -12,7 +12,7 @@ import { formatBytes } from "@/components/dashboard/data";
 import { PreviewLoading, FilePreviewContent } from "@/components/dashboard/FilePreview";
 import styles from "./share.module.css";
 
-const PdfPreview = dynamic(() => import("@/components/dashboard/PdfEvidencePreview"), {
+const PdfPreview = dynamic(() => import("./PublicPdfReader"), {
   ssr: false,
   loading: () => <PreviewLoading />,
 });
@@ -36,25 +36,27 @@ function fileType(file: PublicShare["file"]) {
   return file.mime === "application/octet-stream" ? "File" : file.mime;
 }
 
-function Header() {
+function Brand() {
+  return (
+    <Link href="/" className={styles.brand} aria-label="Arkive home">
+      <svg viewBox="0 0 28 28" width="24" height="24" fill="currentColor" aria-hidden="true">
+        <path d="m1 24 10.4-21H17L6.7 24Zm8.6 0 4.7-9.5L19 24Z" />
+        <path d="m15.7 11.7 2.8-5.6L27 24h-5.6Z" opacity=".75" />
+      </svg>
+      <span>Arkive</span>
+    </Link>
+  );
+}
+
+function ThemeButton({ labeled = false }: { labeled?: boolean }) {
   const { resolvedTheme, setTheme } = useTheme();
   return (
-    <header className={styles.header}>
-      <div className={styles.headerInner}>
-        <Link href="/" className={styles.brand} aria-label="Arkive home">
-          <svg viewBox="0 0 28 28" width="27" height="27" fill="currentColor" aria-hidden="true">
-            <path d="m1 24 10.4-21H17L6.7 24Zm8.6 0 4.7-9.5L19 24Z" />
-            <path d="m15.7 11.7 2.8-5.6L27 24h-5.6Z" opacity=".75" />
-          </svg>
-          Arkive
-        </Link>
-        <button type="button" className={styles.theme} aria-label="Toggle light and dark theme"
-          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
-          <Moon size={17} className={styles.moon} aria-hidden="true" />
-          <Sun size={18} className={styles.sun} aria-hidden="true" />
-        </button>
-      </div>
-    </header>
+    <button type="button" className={labeled ? styles.option : styles.icon} title="Toggle light and dark theme"
+      aria-label="Toggle light and dark theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+      <Moon size={17} className={styles.moon} aria-hidden="true" />
+      <Sun size={18} className={styles.sun} aria-hidden="true" />
+      {labeled && "Switch theme"}
+    </button>
   );
 }
 
@@ -79,17 +81,18 @@ export function SharePageClient({ token }: { token: string }) {
     setAttempt(value => value + 1);
   }
 
+  if (state.status === "ready") return <SharedFile share={state.share} onReload={retry} />;
+
   return (
     <div className={styles.page}>
-      <Header />
-      <main className={styles.main} aria-busy={state.status === "loading"}>
-        {state.status === "ready" ? <SharedFile share={state.share} onReload={retry} />
-          : state.status === "loading" ? (
-            <div className={styles.loading}>
-              <span className={styles.spinner} aria-hidden="true" />
-              <p role="status">Opening shared file…</p>
-            </div>
-          ) : <Unavailable missing={state.status === "missing"} onRetry={retry} />}
+      <header className={styles.header}><Brand /><ThemeButton /></header>
+      <main className={styles.stage} aria-busy={state.status === "loading"}>
+        {state.status === "loading" ? (
+          <div className={styles.loading}>
+            <span className={styles.spinner} aria-hidden="true" />
+            <p role="status">Opening shared file…</p>
+          </div>
+        ) : <Unavailable missing={state.status === "missing"} onRetry={retry} />}
       </main>
     </div>
   );
@@ -97,80 +100,130 @@ export function SharePageClient({ token }: { token: string }) {
 
 function SharedFile({ share, onReload }: { share: PublicShare; onReload: () => void }) {
   const { file } = share;
-  const type = fileType(file);
   const kind = getPreviewKind(file);
+  const suffix = file.name.match(/\.[a-z0-9]{1,10}$/i)?.[0] ?? "";
   const date = new Date(file.createdAt);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [panel, setPanel] = useState<"info" | "actions">("info");
   const [copied, setCopied] = useState(false);
-  const [showLink, setShowLink] = useState(false);
+  const [manualLink, setManualLink] = useState("");
 
-  async function copyLink() {
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = window.setTimeout(() => setCopied(false), 2200);
+    return () => clearTimeout(timeout);
+  }, [copied]);
+
+  function openPanel(section: typeof panel, button: HTMLButtonElement) {
+    setPanel(section);
+    trigger.current = button;
+    dialog.current?.showModal();
+  }
+
+  async function copyLink(button: HTMLButtonElement) {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
     } catch {
-      setShowLink(true);
+      setManualLink(window.location.href);
+      if (!dialog.current?.open) openPanel("info", button);
     }
   }
 
+  const copyIcon = copied ? <Check size={16} /> : <Link2 size={16} />;
+  const copyLabel = copied ? "Link copied" : "Copy link";
+  const original = (
+    <a href={share.url} target="_blank" rel="noopener noreferrer" className={styles.option}>
+      <ExternalLink size={16} /> Open original <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+
   return (
-    <>
-      <section className={styles.fileHeader} aria-labelledby="file-title">
-        <div className={styles.fileIcon}><FileGlyph name={file.name} mime={file.mime} size={35} /></div>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <Brand />
         <div className={styles.identity}>
-          <p className={styles.eyebrow}>Shared file</p>
-          <h1 id="file-title">{file.name}</h1>
+          <h1 title={file.name} aria-label={file.name}>
+            <bdi>{file.name.slice(0, file.name.length - suffix.length)}</bdi>{suffix}
+          </h1>
+          <span>{formatBytes(file.size)}</span>
         </div>
         <div className={styles.actions}>
-          <a href={share.url} target="_blank" rel="noopener noreferrer" className={styles.secondary}>
-            Open original <ExternalLink size={15} aria-hidden="true" />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          <button type="button" className={styles.icon} title="File details" aria-label="File details"
+            aria-haspopup="dialog" onClick={event => openPanel("info", event.currentTarget)}>
+            <Info size={18} />
+          </button>
+          <div className={styles.desktop}>
+            <ThemeButton />
+            <button type="button" onClick={event => void copyLink(event.currentTarget)} className={styles.secondary}>
+              {copyIcon} {copyLabel}
+            </button>
+          </div>
+          <button type="button" className={styles.more} aria-label="More actions" aria-haspopup="dialog"
+            onClick={event => openPanel("actions", event.currentTarget)}><Ellipsis size={19} /></button>
           <a href={downloadHref(share)} rel="noreferrer" className={styles.primary}>
-            <ArrowDownToLine size={18} aria-hidden="true" /> Download
+            <ArrowDownToLine size={16} /> Download
           </a>
         </div>
-      </section>
+        <span role="status" className="sr-only">{copied ? "Share link copied." : ""}</span>
+      </header>
 
-      <div className={styles.layout}>
-        <section className={styles.viewer} aria-labelledby="preview-title">
-          <div className={styles.viewerBar}>
-            <h2 id="preview-title">Preview</h2>
-          </div>
-          <div className={styles.stage} data-kind={kind}>
-            {kind === "pdf" ? (
-              <PdfPreview signedUrl={share.url} name={file.name} size={file.size} pageNumber={1} onRetry={onReload} />
-            ) : (
-              <FilePreviewContent file={file} signedUrl={share.url} onReload={onReload} />
-            )}
-          </div>
-        </section>
+      <main className={styles.stage} data-kind={kind} aria-label="File preview">
+        {kind === "pdf" ? (
+          <PdfPreview share={share} onRetry={onReload} />
+        ) : (
+          <>
+            <FilePreviewContent file={file} signedUrl={share.url} onReload={onReload} />
+            <div className={styles.fallback}>{original}</div>
+          </>
+        )}
+      </main>
 
-        <aside className={styles.details} aria-labelledby="details-title">
-          <h2 id="details-title">File details</h2>
-          <dl className={styles.detailsList}>
-            <div><dt>Type</dt><dd>{type}</dd></div>
-            <div><dt>Size</dt><dd>{formatBytes(file.size)}</dd></div>
-            {Number.isFinite(date.getTime()) && (
-              <div><dt>Uploaded</dt><dd><time dateTime={file.createdAt}>{dateFormat.format(date)}</time></dd></div>
-            )}
-          </dl>
-          <div className={styles.linkAccess}>
-            <h3><Link2 size={17} aria-hidden="true" /> Link access</h3>
-            <p>Anyone with this link can view and download this file.</p>
-            {showLink ? (
-              <input className={styles.linkField} aria-label="Share link" readOnly value={window.location.href}
+      <dialog ref={dialog} className={styles.panel} aria-labelledby="panel-title"
+        onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}
+        onClose={() => { setManualLink(""); trigger.current?.focus({ preventScroll: true }); }}>
+        <div className={styles.panelBody}>
+          <div className={styles.panelTitle}>
+            <h2 id="panel-title">{panel === "info" ? "File details" : "File actions"}</h2>
+            <button className={styles.icon} aria-label="Close" type="button" onClick={() => dialog.current?.close()}>
+              <X size={18} />
+            </button>
+          </div>
+          {panel === "info" && (
+            <>
+              <div className={styles.fileName}>
+                <FileGlyph name={file.name} mime={file.mime} size={32} />
+                <bdi>{file.name}</bdi>
+              </div>
+              <dl className={styles.detailsList}>
+                <div><dt>Type</dt><dd>{fileType(file)}</dd></div>
+                <div><dt>Size</dt><dd>{formatBytes(file.size)}</dd></div>
+                {Number.isFinite(date.getTime()) && (
+                  <div><dt>Uploaded</dt><dd><time dateTime={file.createdAt}>{dateFormat.format(date)}</time></dd></div>
+                )}
+              </dl>
+              <div className={styles.linkAccess}>
+                <h3>Link access</h3>
+                <p>Anyone with this link can view and download this file.</p>
+              </div>
+            </>
+          )}
+          {manualLink ? (
+            <label className={styles.manual}>Select and copy the link
+              <input aria-label="Share link" readOnly value={manualLink}
                 onFocus={event => event.currentTarget.select()} />
-            ) : (
-              <button type="button" onClick={() => void copyLink()} className={styles.secondary}>
-                {copied ? <Check size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
-                {copied ? "Link copied" : "Copy link"}
-              </button>
-            )}
-            <span role="status" className="sr-only">{copied ? "Share link copied." : ""}</span>
-          </div>
-        </aside>
-      </div>
-    </>
+            </label>
+          ) : (
+            <button type="button" onClick={event => void copyLink(event.currentTarget)} className={styles.option}>
+              {copyIcon} {copyLabel}
+            </button>
+          )}
+          {original}
+          {panel === "actions" && <ThemeButton labeled />}
+        </div>
+      </dialog>
+    </div>
   );
 }
 
