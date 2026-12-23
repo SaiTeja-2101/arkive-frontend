@@ -304,14 +304,20 @@ export async function revokeShareLink(id: string): Promise<void> {
  * Resolve a public share token. Unauthenticated — hits the public endpoint
  * directly with no Authorization header. Throws "not_found" for dead links.
  */
-export async function getPublicShare(token: string): Promise<PublicShare> {
-  const res = await fetch(`${API_BASE}/api/share/${token}`, {
+export async function getPublicShare(token: string, signal?: AbortSignal): Promise<PublicShare> {
+  const res = await fetch(`${API_BASE}/api/share/${encodeURIComponent(token)}`, {
     cache: "no-store",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    signal,
   });
   if (!res.ok) {
     throw new Error(res.status === 404 ? "not_found" : `HTTP ${res.status}`);
   }
-  return (await res.json()) as PublicShare;
+  const share = await res.json() as PublicShare;
+  const protocol = new URL(share.url).protocol;
+  if (protocol !== "https:" && protocol !== "http:") throw new Error("Invalid share URL");
+  return share;
 }
 
 export async function getAccessToken(): Promise<string | null> {

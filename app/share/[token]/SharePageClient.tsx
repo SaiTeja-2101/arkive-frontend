@@ -1,225 +1,193 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useTheme } from "next-themes";
+import { ArrowDownToLine, ArrowUpRight, Check, ExternalLink, FileWarning, Link2, Link2Off, Moon, RefreshCw, Sun } from "lucide-react";
 import { getPublicShare, type PublicShare } from "@/lib/api";
-import { Spinner } from "@/components/dashboard/Spinner";
+import { getPreviewKind } from "@/lib/preview-formats";
+import { FileGlyph } from "@/components/dashboard/FileGlyph";
+import { formatBytes } from "@/components/dashboard/data";
+import { PreviewLoading, FilePreviewContent } from "@/components/dashboard/FilePreview";
+import styles from "./share.module.css";
 
-type LoadState = "loading" | "ready" | "missing" | "error";
+const PdfPreview = dynamic(() => import("@/components/dashboard/PdfEvidencePreview"), {
+  ssr: false,
+  loading: () => <PreviewLoading />,
+});
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+type ShareState =
+  | { status: "loading" }
+  | { status: "missing" | "error" }
+  | { status: "ready"; share: PublicShare };
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function downloadHref(share: PublicShare): string {
+  const url = new URL(share.url);
+  url.searchParams.set("download", share.file.name);
+  return url.href;
 }
 
-function Wordmark() {
+function fileType(file: PublicShare["file"]) {
+  const extension = file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1];
+  if (extension) return extension.toUpperCase();
+  return file.mime === "application/octet-stream" ? "File" : file.mime;
+}
+
+function Header() {
+  const { resolvedTheme, setTheme } = useTheme();
   return (
-    <span
-      aria-hidden
-      className="select-none font-heading text-[20px] leading-none"
-      style={{ fontFeatureSettings: '"ss01", "ss02"' }}
-    >
-      <span className="font-black tracking-[-0.025em] text-heading">ARK</span>
-      <span className="font-extralight tracking-[-0.012em] text-heading/55">IVE</span>
-    </span>
+    <header className={styles.header}>
+      <div className={styles.headerInner}>
+        <Link href="/" className={styles.brand} aria-label="Arkive home">
+          <svg viewBox="0 0 28 28" width="27" height="27" fill="currentColor" aria-hidden="true">
+            <path d="m1 24 10.4-21H17L6.7 24Zm8.6 0 4.7-9.5L19 24Z" />
+            <path d="m15.7 11.7 2.8-5.6L27 24h-5.6Z" opacity=".75" />
+          </svg>
+          Arkive
+        </Link>
+        <button type="button" className={styles.theme} aria-label="Toggle light and dark theme"
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+          <Moon size={17} className={styles.moon} aria-hidden="true" />
+          <Sun size={18} className={styles.sun} aria-hidden="true" />
+        </button>
+      </div>
+    </header>
   );
 }
 
 export function SharePageClient({ token }: { token: string }) {
-  const [state, setState] = useState<LoadState>("loading");
-  const [data, setData] = useState<PublicShare | null>(null);
+  const [state, setState] = useState<ShareState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let live = true;
-    getPublicShare(token)
-      .then((res) => {
-        if (!live) return;
-        setData(res);
-        setState("ready");
-      })
-      .catch((e: Error) => {
-        if (!live) return;
-        setState(e.message === "not_found" ? "missing" : "error");
-      });
-    return () => {
-      live = false;
-    };
-  }, [token]);
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    void getPublicShare(token, signal).then(share => {
+      if (!controller.signal.aborted) setState({ status: "ready", share });
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setState({ status: error instanceof Error && error.message === "not_found" ? "missing" : "error" });
+    });
+    return () => controller.abort();
+  }, [token, attempt]);
+
+  function retry() {
+    setState({ status: "loading" });
+    setAttempt(value => value + 1);
+  }
 
   return (
-    <div className="min-h-screen bg-bg">
-      {/* Top bar */}
-      <header className="flex h-[60px] items-center justify-between border-b border-line/70 px-5 sm:px-8">
-        <Link href="/" className="outline-none">
-          <Wordmark />
-        </Link>
-        <span className="font-mono text-[11.5px] uppercase tracking-[0.2em] text-muted">
-          Shared file
-        </span>
-      </header>
-
-      <main className="mx-auto w-full max-w-[1000px] px-5 py-8 sm:px-8 sm:py-12">
-        {state === "loading" && (
-          <div className="grid min-h-[50vh] place-items-center">
-            <Spinner size={28} />
-          </div>
-        )}
-
-        {(state === "missing" || state === "error") && (
-          <div className="grid min-h-[50vh] place-items-center">
-            <div className="flex max-w-[420px] flex-col items-center gap-3 text-center">
-              <span
-                aria-hidden
-                className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-card text-muted"
-              >
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 8v4M12 16h.01" />
-                </svg>
-              </span>
-              <h1 className="font-heading text-[20px] font-semibold tracking-[-0.012em] text-heading">
-                {state === "missing"
-                  ? "This link isn't available"
-                  : "Something went wrong"}
-              </h1>
-              <p className="font-body text-[14px] leading-[1.55] text-muted">
-                {state === "missing"
-                  ? "The link may have been revoked, expired, or the file was removed."
-                  : "Couldn't load this shared file. Please try again."}
-              </p>
-              <Link
-                href="/"
-                className="mt-2 inline-flex h-10 items-center rounded-full border border-line bg-surface px-4 font-body text-[14px] font-medium text-heading outline-none transition-colors duration-200 hover:border-line-strong hover:bg-card"
-              >
-                Go to Arkive
-              </Link>
+    <div className={styles.page}>
+      <Header />
+      <main className={styles.main} aria-busy={state.status === "loading"}>
+        {state.status === "ready" ? <SharedFile share={state.share} onReload={retry} />
+          : state.status === "loading" ? (
+            <div className={styles.loading}>
+              <span className={styles.spinner} aria-hidden="true" />
+              <p role="status">Opening shared file…</p>
             </div>
-          </div>
-        )}
-
-        {state === "ready" && data && (
-          <>
-            {/* File header */}
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <h1 className="truncate font-mono text-[18px] tracking-[-0.005em] text-heading">
-                  {data.file.name}
-                </h1>
-                <p className="mt-1 font-body text-[13px] text-muted">
-                  {formatBytes(data.file.size)}
-                  {" · "}
-                  {new Date(data.file.createdAt).toLocaleDateString(undefined, {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </p>
-              </div>
-              <a
-                href={data.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-accent px-5 font-body text-[14px] font-medium text-accent-on outline-none shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.16)] transition-colors duration-200 hover:bg-accent-hover"
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 4v10m0 0l-4-4m4 4l4-4M5 20h14" />
-                </svg>
-                Download
-              </a>
-            </div>
-
-            {/* Preview */}
-            <div className="mt-6 overflow-hidden rounded-2xl border border-line bg-[color-mix(in_oklab,var(--heading)_5%,var(--bg))]">
-              <SharePreview share={data} />
-            </div>
-          </>
-        )}
+          ) : <Unavailable missing={state.status === "missing"} onRetry={retry} />}
       </main>
     </div>
   );
 }
 
-function SharePreview({ share }: { share: PublicShare }) {
-  const { mime, name, extractedText } = share.file;
-  const url = share.url;
+function SharedFile({ share, onReload }: { share: PublicShare; onReload: () => void }) {
+  const { file } = share;
+  const type = fileType(file);
+  const kind = getPreviewKind(file);
+  const date = new Date(file.createdAt);
+  const [copied, setCopied] = useState(false);
+  const [showLink, setShowLink] = useState(false);
 
-  if (mime === "application/pdf") {
-    return (
-      <iframe
-        src={`${url}#toolbar=0&navpanes=0&view=FitH`}
-        title={name}
-        className="h-[72vh] w-full border-0 bg-transparent"
-      />
-    );
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+    } catch {
+      setShowLink(true);
+    }
   }
 
-  if (mime.startsWith("image/")) {
-    return (
-      <div className="grid min-h-[50vh] place-items-center p-6">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
-          alt={name}
-          className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain shadow-[0_20px_50px_-20px_rgba(0,0,0,0.55)]"
-        />
+  return (
+    <>
+      <section className={styles.fileHeader} aria-labelledby="file-title">
+        <div className={styles.fileIcon}><FileGlyph name={file.name} mime={file.mime} size={35} /></div>
+        <div className={styles.identity}>
+          <p className={styles.eyebrow}>Shared file</p>
+          <h1 id="file-title">{file.name}</h1>
+        </div>
+        <div className={styles.actions}>
+          <a href={share.url} target="_blank" rel="noopener noreferrer" className={styles.secondary}>
+            Open original <ExternalLink size={15} aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <a href={downloadHref(share)} rel="noreferrer" className={styles.primary}>
+            <ArrowDownToLine size={18} aria-hidden="true" /> Download
+          </a>
+        </div>
+      </section>
+
+      <div className={styles.layout}>
+        <section className={styles.viewer} aria-labelledby="preview-title">
+          <div className={styles.viewerBar}>
+            <h2 id="preview-title">Preview</h2>
+          </div>
+          <div className={styles.stage} data-kind={kind}>
+            {kind === "pdf" ? (
+              <PdfPreview signedUrl={share.url} name={file.name} size={file.size} pageNumber={1} onRetry={onReload} />
+            ) : (
+              <FilePreviewContent file={file} signedUrl={share.url} onReload={onReload} />
+            )}
+          </div>
+        </section>
+
+        <aside className={styles.details} aria-labelledby="details-title">
+          <h2 id="details-title">File details</h2>
+          <dl className={styles.detailsList}>
+            <div><dt>Type</dt><dd>{type}</dd></div>
+            <div><dt>Size</dt><dd>{formatBytes(file.size)}</dd></div>
+            {Number.isFinite(date.getTime()) && (
+              <div><dt>Uploaded</dt><dd><time dateTime={file.createdAt}>{dateFormat.format(date)}</time></dd></div>
+            )}
+          </dl>
+          <div className={styles.linkAccess}>
+            <h3><Link2 size={17} aria-hidden="true" /> Link access</h3>
+            <p>Anyone with this link can view and download this file.</p>
+            {showLink ? (
+              <input className={styles.linkField} aria-label="Share link" readOnly value={window.location.href}
+                onFocus={event => event.currentTarget.select()} />
+            ) : (
+              <button type="button" onClick={() => void copyLink()} className={styles.secondary}>
+                {copied ? <Check size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
+                {copied ? "Link copied" : "Copy link"}
+              </button>
+            )}
+            <span role="status" className="sr-only">{copied ? "Share link copied." : ""}</span>
+          </div>
+        </aside>
       </div>
-    );
-  }
-
-  if (mime.startsWith("video/")) {
-    return (
-      <div className="grid min-h-[50vh] place-items-center p-6">
-        <video
-          controls
-          src={url}
-          className="max-h-[70vh] w-full max-w-full rounded-lg bg-black shadow-[0_20px_50px_-20px_rgba(0,0,0,0.55)]"
-        />
-      </div>
-    );
-  }
-
-  if (mime.startsWith("audio/")) {
-    return (
-      <div className="grid min-h-[240px] place-items-center p-6">
-        <audio controls src={url} className="w-full max-w-[520px]" />
-      </div>
-    );
-  }
-
-  if (mime.startsWith("text/") || extractedText) {
-    return extractedText ? (
-      <div className="mx-auto max-w-[720px] px-6 py-7">
-        <pre className="whitespace-pre-wrap break-words font-body text-[14px] leading-[1.7] text-fg">
-          {extractedText}
-        </pre>
-      </div>
-    ) : (
-      <Fallback />
-    );
-  }
-
-  return <Fallback />;
+    </>
+  );
 }
 
-function Fallback() {
+function Unavailable({ missing, onRetry }: { missing: boolean; onRetry: () => void }) {
+  const Icon = missing ? Link2Off : FileWarning;
   return (
-    <div className="grid min-h-[300px] place-items-center">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span
-          aria-hidden
-          className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-card text-muted"
-        >
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-            <path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z" />
-          </svg>
-        </span>
-        <span className="font-body text-[13.5px] text-muted">
-          No inline preview — use Download to view this file.
-        </span>
-      </div>
-    </div>
+    <section className={styles.empty} aria-labelledby="empty-title">
+      <div className={styles.stateIcon}><Icon size={25} strokeWidth={1.7} aria-hidden="true" /></div>
+      <h1 id="empty-title">{missing ? "This link is unavailable." : "We couldn’t open this file."}</h1>
+      <p>{missing
+        ? "The link may have expired or been revoked. Ask the sender for a new link."
+        : "There was a problem opening the share. Try loading it again."}</p>
+      {missing ? (
+        <Link href="/" className={styles.secondary}>Go to Arkive <ArrowUpRight size={17} aria-hidden="true" /></Link>
+      ) : (
+        <button onClick={onRetry} type="button" className={styles.primary}><RefreshCw size={17} aria-hidden="true" /> Try again</button>
+      )}
+    </section>
   );
 }

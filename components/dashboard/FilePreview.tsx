@@ -34,7 +34,11 @@ export function FilePreview({ file }: { file: BackendFile }) {
   );
 }
 
-function FilePreviewContent({ file }: { file: BackendFile }) {
+export function FilePreviewContent({ file, signedUrl, onReload }: {
+  file: Pick<BackendFile, "id" | "mime" | "name" | "size" | "extractedText">;
+  signedUrl?: string;
+  onReload?: () => void;
+}) {
   const { id, mime, name, size } = file;
   const kind = getPreviewKind(file);
   const [state, setState] = useState<PreviewState>({ status: "loading" });
@@ -49,7 +53,7 @@ function FilePreviewContent({ file }: { file: BackendFile }) {
     let objectUrl: string | null = null;
     async function load() {
       try {
-        const url = await getFileDownloadUrl(id, false, signal);
+        const url = signedUrl ?? await getFileDownloadUrl(id, false, signal);
         signal.throwIfAborted();
         if (!isBufferedPreview(kind)) {
           setState({ status: "url", url });
@@ -77,7 +81,7 @@ function FilePreviewContent({ file }: { file: BackendFile }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [attempt, id, kind, mime, name, size]);
+  }, [attempt, id, kind, mime, name, size, signedUrl]);
 
   const retry = () => {
     setState({ status: "loading" });
@@ -88,13 +92,13 @@ function FilePreviewContent({ file }: { file: BackendFile }) {
   if (kind === "unsupported") return <PreviewMessage message="Inline preview isn’t available for this format." />;
   if (kind === "extracted") return <TextPreview text={file.extractedText ?? ""} label="Extracted text" />;
   const overLimit = isBufferedPreview(kind) && !canBufferPreview(kind, size);
-  if (isDocx(file) && file.extractedText?.trim() && (overLimit || state.status === "error")) {
-    return <TextPreview text={file.extractedText} label="Extracted Word text" />;
+  if ((signedUrl || isDocx(file)) && file.extractedText?.trim() && (overLimit || state.status === "error")) {
+    return <TextPreview text={file.extractedText} label={isDocx(file) ? "Extracted Word text" : "Extracted text"} />;
   }
   if (overLimit) return <PreviewMessage message="This file exceeds the preview size limit." />;
   if (kind === "pdf" && typeof navigator !== "undefined" && navigator.pdfViewerEnabled === false) return <PreviewMessage message="This browser doesn’t have an inline PDF viewer." />;
   if (state.status === "loading") return <PreviewLoading />;
-  if (state.status === "error") return <PreviewMessage message={state.message} onRetry={retry} />;
+  if (state.status === "error") return <PreviewMessage message={state.message} onRetry={onReload ?? retry} />;
 
   if (state.status === "data") {
     const { data } = state;

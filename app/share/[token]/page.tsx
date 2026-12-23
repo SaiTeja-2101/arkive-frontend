@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Shared file · Arkive",
+  referrer: "no-referrer",
   robots: { index: false, follow: false },
 };
 
@@ -14,5 +15,5 @@ export default async function SharePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  return <SharePageClient token={token} />;
+  return <SharePageClient key={token} token={token} />;
 }
