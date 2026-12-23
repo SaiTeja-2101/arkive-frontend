@@ -6,7 +6,7 @@ import { AccountAction, LandingHeader, SessionProvider, SignInNotice, Wordmark }
 import { ProductTour, WorkspaceShot } from "@/components/landing/ProductTour";
 import styles from "@/components/landing/coast.module.css";
 
-const title = "Arkive — Find files by what’s inside";
+const title = "Arkive - Find files by what’s inside";
 const description = "Search inside screenshots and documents, copy text from images and ask Atlas questions with citations. Explore Arkive with a guided demo.";
 
 export const metadata: Metadata = {
